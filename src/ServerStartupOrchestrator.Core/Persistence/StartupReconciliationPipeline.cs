@@ -202,6 +202,188 @@ public sealed class StartupReconciliationPipeline(
         return Gate(true, completed, canExecute, boot.RestartKind, unresolved, summary);
     }
 
+    /// <summary>
+    /// Rechecks only previously unresolved components and durable outstanding actions.
+    /// It deliberately does not rerun boot classification or rewrite the OS boot baseline.
+    /// </summary>
+    public async Task<StartupGateState> ReconcileOutstandingAsync(
+        StartupGateState currentGate,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(currentGate);
+        if (!currentGate.IsBootReconciled || currentGate.RestartKind == RestartKind.Indeterminate)
+            return currentGate with { CanExecuteScmCommands = false };
+
+        RecoveryStateSnapshot initial;
+        try
+        {
+            initial = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new RecoveryStateCorruptException("Recovery state is missing during outstanding reconciliation.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return currentGate with
+            {
+                CanExecuteScmCommands = false,
+                IsIntentReconciliationCompleted = false,
+                SummaryReason = "Outstanding reconciliation could not load durable state: " + exception.Message
+            };
+        }
+
+        var targets = currentGate.UnresolvedComponentIds
+            .Concat(initial.PendingActions.Keys)
+            .Concat(initial.Incidents.Where(pair => pair.Value.IsOpen).Select(pair => pair.Key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var unresolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var diagnostics = new List<string>();
+        var expectedGeneration = initial.Generation;
+
+        foreach (var componentId in targets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ComponentObservedFact fact;
+            try
+            {
+                fact = await _observer.ObserveAsync(componentId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception)
+            {
+                unresolved.Add(componentId);
+                diagnostics.Add($"{componentId}: observation failed: {exception.Message}");
+                continue;
+            }
+
+            if (fact is null ||
+                !string.Equals(fact.ComponentId, componentId, StringComparison.OrdinalIgnoreCase) ||
+                fact.ObservedAtUtc.Kind != DateTimeKind.Utc ||
+                new DateTimeOffset(fact.ObservedAtUtc) < initial.SavedAtUtc)
+            {
+                unresolved.Add(componentId);
+                diagnostics.Add($"{componentId}: observation identity or timestamp is invalid.");
+                continue;
+            }
+
+            try
+            {
+                var latest = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                    ?? throw new RecoveryStateCorruptException("Recovery state disappeared during outstanding reconciliation.");
+                if (latest.Generation != expectedGeneration)
+                    throw new RecoveryStateConcurrencyException(expectedGeneration, latest.Generation);
+
+                latest.PendingActions.TryGetValue(componentId, out var intent);
+                latest.Incidents.TryGetValue(componentId, out var incident);
+                var decision = IntentReconciliationRule.Evaluate(intent, fact);
+                var observedAt = new DateTimeOffset(fact.ObservedAtUtc);
+
+                switch (decision)
+                {
+                    case IntentReconciliationDecision.ConfirmedExecuted:
+                    case IntentReconciliationDecision.HealthyWithoutPendingIntent:
+                        if (incident is { IsOpen: true })
+                        {
+                            var closed = await _recovery.CloseAfterHealthyAsync(
+                                componentId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
+                            expectedGeneration = closed.Generation;
+                        }
+                        break;
+
+                    case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
+                        if (intent is not null)
+                        {
+                            var running = await _recovery.MarkRunningAwaitingReadinessAsync(
+                                componentId, intent.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
+                            expectedGeneration = running.Generation;
+                        }
+                        unresolved.Add(componentId);
+                        diagnostics.Add($"{componentId}: Running, but readiness is not confirmed. {fact.Diagnostic}");
+                        break;
+
+                    case IntentReconciliationDecision.UnconfirmedAborted:
+                        if (intent is null) throw new InvalidOperationException("Abort decision has no pending intent.");
+                        var aborted = await _recovery.AbortPreparedActionAsync(
+                            componentId, intent.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
+                        expectedGeneration = aborted.Generation;
+                        break;
+
+                    case IntentReconciliationDecision.FailedAfterIssue:
+                        if (intent is null) throw new InvalidOperationException("Failed-after-issue decision has no pending intent.");
+                        var failed = await _recovery.CompleteIssuedActionAsync(
+                            componentId, intent.ActionId, RecoveryAttemptOutcome.Unsuccessful,
+                            _attemptPolicy, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
+                        expectedGeneration = failed.Generation;
+                        break;
+
+                    case IntentReconciliationDecision.KnownStoppedWithoutPendingIntent:
+                        break;
+
+                    default:
+                        unresolved.Add(componentId);
+                        diagnostics.Add($"{componentId}: observation remains indeterminate. {fact.Diagnostic}");
+                        break;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                unresolved.Add(componentId);
+                diagnostics.Add($"{componentId}: durable reconciliation failed: {exception.Message}");
+                foreach (var remaining in targets) unresolved.Add(remaining);
+                break;
+            }
+        }
+
+        try
+        {
+            var persisted = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new RecoveryStateCorruptException("Recovery state is missing after outstanding reconciliation.");
+            if (persisted.Generation != expectedGeneration)
+                throw new RecoveryStateConcurrencyException(expectedGeneration, persisted.Generation);
+            foreach (var id in persisted.PendingActions.Keys) unresolved.Add(id);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            foreach (var id in targets) unresolved.Add(id);
+            diagnostics.Add("Final durable-state verification failed: " + exception.Message);
+            return currentGate with
+            {
+                CanExecuteScmCommands = false,
+                IsIntentReconciliationCompleted = false,
+                UnresolvedComponentIds = unresolved,
+                SummaryReason = string.Join(" ", diagnostics)
+            };
+        }
+
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var (componentId, dependencies) in _requiredDependencies)
+            {
+                if (unresolved.Contains(componentId) || !dependencies.Any(unresolved.Contains)) continue;
+                unresolved.Add(componentId);
+                diagnostics.Add($"{componentId}: blocked by an unresolved required dependency.");
+                changed = true;
+            }
+        }
+
+        var completed = unresolved.Count == 0;
+        return currentGate with
+        {
+            IsIntentReconciliationCompleted = completed,
+            CanExecuteScmCommands = completed && currentGate.BootAllowsScmCommands,
+            UnresolvedComponentIds = unresolved,
+            SummaryReason = diagnostics.Count == 0
+                ? completed ? "All previously unresolved components are now reconciled and verified."
+                            : "Outstanding startup reconciliation remains incomplete."
+                : string.Join(" ", diagnostics)
+        };
+    }
+
     private static StartupGateState Gate(
         bool bootReconciled,
         bool intentsCompleted,

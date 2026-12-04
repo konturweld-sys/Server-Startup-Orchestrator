@@ -11,8 +11,9 @@ The controller keeps a separate state record for every monitored component.
 | `Unknown` | No successful initial observation has been completed | Run the configured read-only probes |
 | `Stopped` | The Windows service or required process is confirmed stopped | Evaluate dependencies; start only if policy permits |
 | `Starting` | A start request has been issued and Windows has not yet reported the service as running | Wait within the service-start timeout; do not issue a duplicate start |
-| `WaitingForReadiness` | Windows reports running, but application readiness has not yet been confirmed | Repeat the readiness probe within its separate timeout |
+| `WaitingForReadiness` | Windows reports running, and the application-readiness deadline has not expired | Repeat the readiness probe within its separate timeout |
 | `Ready` | All required readiness checks currently pass | Monitor; no recovery action |
+| `ReadinessUnknown` | The application-readiness deadline expired, but one or more required probes remain Indeterminate | Continue bounded observation and report uncertainty; no recovery action based solely on uncertainty |
 | `Degraded` | The service/process exists, but a required readiness condition is confirmed NotReady after the readiness evaluation window | Recheck and report; no automatic restart in the initial release |
 | `BlockedByDependency` | One or more required dependencies are not ready | Do not start or recover this component; evaluate dependencies first |
 | `RecoveryPending` | A recovery action is eligible but has not yet been issued | Revalidate maintenance state, dependencies, and current component state |
@@ -25,7 +26,7 @@ The controller keeps a separate state record for every monitored component.
 1. Every monitoring cycle begins with observation. A stale state record must never be treated as proof that a component is currently ready.
 2. `Ready` requires all configured required probes to pass in the current observation window.
 3. A Windows service in `Running` state is not `Ready` until every required readiness probe returns a fresh `Ready` result. A confirmed `NotReady` result after the readiness evaluation window becomes `Degraded`.
-4. An `Indeterminate` result (including timeout, access denied, missing diagnostic executable, or invalid response) means readiness is unconfirmed. Preserve the probe's failure classification, perform a bounded recheck, and do not interpret uncertainty as a confirmed application failure or as permission to issue a recovery action.
+4. An `Indeterminate` result (including timeout, access denied, missing diagnostic executable, or invalid response) means readiness is unconfirmed. Before the application-readiness deadline, remain in `WaitingForReadiness` and perform bounded rechecks. If the deadline expires while required probes remain Indeterminate, transition to `ReadinessUnknown`. Preserve the probe's failure classification; do not interpret uncertainty as a confirmed application failure or as permission to issue a recovery action.
 5. A failed or timed-out probe is not the same as a confirmed stopped service. Preserve the distinction between `Stopped`, `Degraded`, `Unknown`, and an indeterminate readiness observation.
 6. Before issuing an action, re-read the service state and re-evaluate dependencies. This prevents duplicate starts caused by a state change between observation and execution.
 7. Only one start/recovery operation may be active for a given component. Independent components may be observed and processed without waiting for an unrelated component's long probe.
@@ -87,7 +88,7 @@ The state engine must have deterministic tests for:
 - stopped component with ready dependencies;
 - stopped component with unavailable required dependency;
 - running service with failed readiness probe;
-- indeterminate probe result;
+- indeterminate probe result before and after the readiness deadline (`WaitingForReadiness` and `ReadinessUnknown`);
 - duplicate monitoring cycles while a start is in progress;
 - three failed recovery attempts;
 - cooldown persistence across controller restart;

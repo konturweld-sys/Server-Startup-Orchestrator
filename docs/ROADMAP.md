@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 79 dependency-free automated checks are committed. The 78-check persistence baseline passed in GitHub Actions with .NET SDK 10.0.404; the coordinator integration check is awaiting CI. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and 86 dependency-free automated checks are committed. The 78-check persistence baseline passed in GitHub Actions with .NET SDK 10.0.404; seven new coordinator resilience checks are awaiting CI. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -66,7 +66,7 @@
 - [x] Implement pure dependency graph validation and runtime registry integration.
 - [ ] Implement serialized per-component recovery.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
-- [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
+- [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.\n- [x] Add coordinator tests for write-ahead ordering, side-effect ambiguity, storage failures, generation conflicts, and restart restoration.
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
 - [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.

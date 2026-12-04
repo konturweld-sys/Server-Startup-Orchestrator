@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 71 dependency-free automated assertions are committed. GitHub Actions built Core and passed all 71 assertions with .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 77 dependency-free automated assertions are committed. The 71-assertion persistence/reconciliation baseline passed in GitHub Actions with .NET SDK 10.0.404; the JSON file-store additions are awaiting CI verification. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -67,7 +67,8 @@
 - [ ] Implement serialized per-component recovery.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
 - [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
-- [ ] Implement the Windows durable file store, atomic replacement, ACLs, and SCM reconciliation integration.
+- [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
+- [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
 - [ ] Continue independent monitoring after a critical failure.
 

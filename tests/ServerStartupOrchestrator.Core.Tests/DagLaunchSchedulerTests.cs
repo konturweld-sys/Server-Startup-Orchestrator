@@ -39,13 +39,14 @@ public static class DagLaunchSchedulerTests
 
     private static void Schedule_ObserveOnlyComponent_NeverTriggersStartEvenWhenStoppedAndDependenciesReady()
     {
-        var parent = Component("parent", policy: ManagementPolicy.ObserveOnly);
+        var parent = Component("parent");
         var child = Component("child", ["parent"], ManagementPolicy.ObserveOnly);
         var run = Run([parent, child], Facts(
-            Fact("parent", ServiceStatus.Stopped, ReadinessStatus.Unknown),
+            Fact("parent", ServiceStatus.Running, ReadinessStatus.Ready),
             Fact("child", ServiceStatus.Stopped, ReadinessStatus.Unknown)), Gate(true), StableSamples());
         Equal(0, run.Commands.StartCount);
-        Equal(ScheduledComponentStatus.ObserveOnly, run.Result.Components["parent"].Status);
+        Equal(ScheduledComponentStatus.Healthy, run.Result.Components["parent"].Status);
+        Equal(ScheduledComponentStatus.ObserveOnly, run.Result.Components["child"].Status);
     }
 
     private static void Schedule_IndependentBranches_FailedOrBlockedBranchDoesNotStopHealthyBranch()

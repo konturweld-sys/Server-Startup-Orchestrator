@@ -25,6 +25,7 @@ public static class RecoveryStateSnapshotValidator
         if (snapshot.SavedAtUtc.Offset != TimeSpan.Zero)
             errors.Add("Recovery-state saved timestamp must be UTC.");
 
+        var incidentIds = new HashSet<Guid>();
         foreach (var (componentId, incident) in snapshot.Incidents)
         {
             if (!IsValidComponentId(componentId))
@@ -50,8 +51,8 @@ public static class RecoveryStateSnapshotValidator
 
             if (incident.IsOpen)
             {
-                if (incident.IncidentId == Guid.Empty)
-                    errors.Add($"Open recovery-state incident '{componentId}' has no incident ID.");
+                if (incident.IncidentId == Guid.Empty || !incidentIds.Add(incident.IncidentId))
+                    errors.Add($"Open recovery-state incident '{componentId}' has an empty or duplicate incident ID.");
 
                 if (incident.StartedAtUtc is null || incident.StartedAtUtc.Value.Offset != TimeSpan.Zero)
                     errors.Add($"Open recovery-state incident '{componentId}' has no valid UTC start timestamp.");

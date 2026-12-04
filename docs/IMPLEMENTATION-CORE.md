@@ -87,7 +87,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 63 current assertions;
+- build Core and execute all 58 current assertions;
 - extend tests for file I/O and atomic configuration reload;
 - then create the Windows Worker Service host project.
 

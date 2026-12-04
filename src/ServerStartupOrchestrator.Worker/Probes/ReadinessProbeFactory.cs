@@ -23,6 +23,11 @@ public sealed class ReadinessProbeFactory(
                 case "process-present" when component.ProcessName is not null:
                     probes.Add(new ProcessExistsProbe(component.ProcessName));
                     break;
+                case var processPortId when component.ProcessName is not null &&
+                    TryGetProcessPortRange(processPortId, out var minimumPort, out var maximumPort):
+                    probes.Add(new ProcessPortCorrelationProbe(
+                        component.ProcessName, minimumPort, maximumPort, processPortId));
+                    break;
                 case "rabbitmq-check-running" when component.TcpHost is not null && component.TcpPort.HasValue:
                     probes.Add(new TcpPortProbe(component.TcpHost, component.TcpPort.Value, id));
                     break;
@@ -62,6 +67,25 @@ public sealed class ReadinessProbeFactory(
             }
         }
         return probes;
+    }
+
+    private static bool TryGetProcessPortRange(string id, out int minimumPort, out int maximumPort)
+    {
+        minimumPort = 0;
+        maximumPort = 0;
+        const string prefix = "process-port-correlation-";
+        if (!id.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+
+        var range = id.AsSpan(prefix.Length);
+        var separator = range.IndexOf('-');
+        if (separator <= 0 || separator == range.Length - 1 ||
+            !int.TryParse(range[..separator], out minimumPort) ||
+            !int.TryParse(range[(separator + 1)..], out maximumPort))
+            return false;
+
+        return minimumPort is > 0 and <= 65535 &&
+               maximumPort >= minimumPort && maximumPort <= 65535;
     }
 
     private static bool TryGetPort(string id, out int port)

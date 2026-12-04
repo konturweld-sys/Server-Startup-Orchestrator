@@ -40,7 +40,7 @@ The semantic loader then:
 - parses decimal thresholds with invariant culture and enforces documented numeric ranges;
 - validates `Maintenance.Scope` and ensures selected component IDs exist;
 - requires both `EncryptedBotToken` and `AdminChatId` when Telegram is enabled;
-- validates component kind, required service/process identity, action-policy compatibility, dependency references, and probe-specific endpoint fields;
+- validates component kind, required service/process identity, action-policy compatibility, dependency references, and probe-specific endpoint fields; `ApplicationEndpoint` requires an HTTP(S) URL or a complete TCP host/port pair;
 - returns an immutable configuration snapshot only when the entire document is valid. On any error, no configuration snapshot is returned.
 
 The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.

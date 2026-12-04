@@ -22,6 +22,17 @@ The controller must:
 - keep the last known-good configuration if a reload fails, while reporting the failure;
 - never log secret values or full secret-bearing lines.
 
+The Core syntax parser currently implements the lexical rules below; semantic validation is a separate layer:
+
+- blank lines and full-line comments beginning with `; ` are ignored;
+- section and key lookup is case-insensitive;
+- a key/value entry must appear after a section header;
+- the first `=` separates key from value; later equals signs belong to the value;
+- surrounding whitespace is trimmed, while internal value whitespace is preserved;
+- inline comments are not supported;
+- duplicate section names and duplicate keys are errors;
+- malformed headers and empty keys produce a line-numbered parse error.
+
 The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.
 
 ## 2. Section contract

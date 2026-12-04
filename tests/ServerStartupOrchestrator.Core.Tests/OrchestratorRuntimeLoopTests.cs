@@ -131,10 +131,11 @@ internal static class OrchestratorRuntimeLoopTests
 
         Equal(true, deduplicator.ShouldDispatch(Event(0, "DeferredByLoad")));
         Equal(false, deduplicator.ShouldDispatch(Event(1, "DeferredByLoad")));
-        Equal(true, deduplicator.ShouldDispatch(Event(2, "Healthy", "readiness restored")));
-        Equal(true, deduplicator.ShouldDispatch(Event(3, "Critical", "attempt limit reached")));
-        Equal(false, deduplicator.ShouldDispatch(Event(59, "Critical", "attempt limit reached")));
-        Equal(true, deduplicator.ShouldDispatch(Event(63, "Critical", "attempt limit reached")));
+        Equal(true, deduplicator.ShouldDispatch(Event(2, "DeferredByLoad", "CPU threshold exceeded")));
+        Equal(true, deduplicator.ShouldDispatch(Event(3, "Healthy", "readiness restored")));
+        Equal(true, deduplicator.ShouldDispatch(Event(4, "Critical", "attempt limit reached")));
+        Equal(false, deduplicator.ShouldDispatch(Event(60, "Critical", "attempt limit reached")));
+        Equal(true, deduplicator.ShouldDispatch(Event(64, "Critical", "attempt limit reached")));
     }
 
     private static void SlowSinkDoesNotBlockProducer()

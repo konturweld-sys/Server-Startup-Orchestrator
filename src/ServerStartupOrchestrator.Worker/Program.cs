@@ -1,5 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting;\nusing Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Runtime;
 using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;
@@ -28,7 +28,7 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
 {
     await WindowsAdapterSelfTests.RunAsync();
     await WindowsServiceAdapterSelfTests.RunAsync();
-    await WindowsOutboxSelfTests.RunAsync();
+    await WindowsOutboxSelfTests.RunAsync(host.Services, host.Services.GetRequiredService<ILoggerFactory>());
     var hostedServices = host.Services.GetServices<IHostedService>();
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");

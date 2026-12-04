@@ -5,6 +5,8 @@ using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;
 using ServerStartupOrchestrator.Worker.Boot;
 using ServerStartupOrchestrator.Worker.Load;
+using ServerStartupOrchestrator.Worker.Probes;
+using ServerStartupOrchestrator.Worker.Services;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options =>
@@ -12,6 +14,9 @@ builder.Services.AddWindowsService(options =>
     options.ServiceName = "ServerStartupOrchestrator";
 });
 builder.Services.AddSingleton<ISystemBootSnapshotProvider, WindowsBootInfoProvider>();
+builder.Services.AddSingleton<IServiceControllerClientFactory, WindowsServiceControllerClientFactory>();
+builder.Services.AddHttpClient("readiness");
+builder.Services.AddSingleton<ReadinessProbeFactory>();
 builder.Services.AddSingleton<WindowsPerformanceLoadProvider>();
 builder.Services.AddSingleton<IServerLoadProvider>(services =>
     services.GetRequiredService<WindowsPerformanceLoadProvider>());
@@ -22,6 +27,7 @@ using var host = builder.Build();
 if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
 {
     await WindowsAdapterSelfTests.RunAsync();
+    await WindowsServiceAdapterSelfTests.RunAsync();
     var hostedServices = host.Services.GetServices<IHostedService>();
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");
@@ -41,7 +47,7 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
     if (samples.Count == 0)
         throw new InvalidOperationException("Windows performance provider did not return a sample or Unknown result.");
 
-    Console.WriteLine("Worker host, Windows boot provider, and performance load provider smoke tests passed.");
+    Console.WriteLine("Worker host, Windows boot/load adapters, Windows service adapter, and readiness probe smoke tests passed.");
     return;
 }
 

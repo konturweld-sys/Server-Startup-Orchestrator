@@ -1,0 +1,194 @@
+using ServerStartupOrchestrator.Core.Configuration;
+using ServerStartupOrchestrator.Core.Domain;
+using ServerStartupOrchestrator.Core.Persistence;
+
+namespace ServerStartupOrchestrator.Core.Scheduling;
+
+/// <summary>
+/// Deterministic, prerequisite-first scheduler. It issues at most one start request
+/// per cycle and never executes SCM commands before a durable Prepared intent exists.
+/// </summary>
+public sealed class DagLaunchScheduler(
+    RecoveryStateCoordinator recoveryCoordinator,
+    IServerLoadProvider loadProvider,
+    IComponentCommandExecutor commandExecutor,
+    RecoveryAttemptPolicy attemptPolicy,
+    LoadStabilityPolicy loadPolicy)
+{
+    private readonly RecoveryStateCoordinator _recoveryCoordinator =
+        recoveryCoordinator ?? throw new ArgumentNullException(nameof(recoveryCoordinator));
+    private readonly IServerLoadProvider _loadProvider =
+        loadProvider ?? throw new ArgumentNullException(nameof(loadProvider));
+    private readonly IComponentCommandExecutor _commandExecutor =
+        commandExecutor ?? throw new ArgumentNullException(nameof(commandExecutor));
+    private readonly RecoveryAttemptPolicy _attemptPolicy =
+        attemptPolicy ?? throw new ArgumentNullException(nameof(attemptPolicy));
+    private readonly LoadStabilityPolicy _loadPolicy =
+        loadPolicy ?? throw new ArgumentNullException(nameof(loadPolicy));
+
+    public async Task<SchedulingCycleResult> ScheduleAsync(
+        SchedulingCycleContext context,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.NowUtc.Offset != TimeSpan.Zero)
+            throw new ArgumentException("Scheduling timestamp must be UTC.", nameof(context));
+        _loadPolicy.Validate();
+
+        var definitions = context.Components
+            .Select(component => component.ToDependencyDefinition())
+            .ToArray();
+        var graph = DependencyGraphValidator.Validate(definitions);
+        if (!graph.IsValid)
+            throw new InvalidOperationException("Cannot schedule an invalid dependency graph: " + string.Join(" ", graph.Errors));
+
+        var components = context.Components.ToDictionary(c => c.Id, StringComparer.OrdinalIgnoreCase);
+        var results = new Dictionary<string, ScheduledComponentResult>(StringComparer.OrdinalIgnoreCase);
+        var facts = new Dictionary<string, ComponentObservedFact>(context.Observations, StringComparer.OrdinalIgnoreCase);
+        var recovery = context.RecoveryState;
+
+        // A fresh Running+Ready fact is authoritative evidence of manual restoration.
+        foreach (var id in graph.TopologicalOrder)
+        {
+            if (!facts.TryGetValue(id, out var fact) ||
+                fact.ServiceStatus != ServiceStatus.Running ||
+                fact.Readiness != ReadinessStatus.Ready)
+                continue;
+
+            if (recovery.Incidents.TryGetValue(id, out var incident) && incident.IsOpen)
+            {
+                recovery = await _recoveryCoordinator.CloseAfterHealthyAsync(
+                    id, context.NowUtc, cancellationToken, recovery.Generation).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var id in graph.TopologicalOrder)
+        {
+            var component = components[id];
+            if (!facts.TryGetValue(id, out var fact))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown, "No observation was supplied for this cycle.");
+                continue;
+            }
+
+            if (fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Ready)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Healthy, "Service is Running and readiness is Ready.");
+                continue;
+            }
+
+            if (fact.ServiceStatus == ServiceStatus.Running)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.AwaitingReadiness,
+                    fact.Readiness == ReadinessStatus.Unknown
+                        ? "Service is running; readiness is unknown. A duplicate Start is prohibited."
+                        : "Service is running but not ready. A duplicate Start is prohibited.");
+                continue;
+            }
+
+            if (component.ActionPolicy == ManagementPolicy.ObserveOnly)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.ObserveOnly,
+                    "ActionPolicy is ObserveOnly; status is observed but SCM start is never requested.");
+                continue;
+            }
+
+            if (context.StartupGate.UnresolvedComponentIds.Contains(id))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown, "Component remains unresolved by startup reconciliation.");
+                continue;
+            }
+
+            if (recovery.Incidents.TryGetValue(id, out var currentIncident) &&
+                currentIncident.IsOpen && currentIncident.IsCritical)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Critical,
+                    "Automatic launch is latched off after the configured attempt limit.");
+                continue;
+            }
+
+            var blockingParent = component.RequiredDependencies.FirstOrDefault(parent =>
+                !facts.TryGetValue(parent, out var parentFact) ||
+                parentFact.ServiceStatus != ServiceStatus.Running ||
+                parentFact.Readiness != ReadinessStatus.Ready ||
+                (recovery.Incidents.TryGetValue(parent, out var parentIncident) &&
+                 parentIncident.IsOpen && parentIncident.IsCritical));
+
+            if (blockingParent is not null)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
+                    $"Required dependency '{blockingParent}' is not Running and Ready.", blockingParent);
+                continue;
+            }
+
+            if (fact.ServiceStatus != ServiceStatus.Stopped)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown,
+                    $"Service status '{fact.ServiceStatus}' is not a confirmed Stopped state.");
+                continue;
+            }
+
+            if (!context.StartupGate.CanExecuteScmCommands)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Pending,
+                    "Global startup gate is closed; observation continues without SCM commands.");
+                continue;
+            }
+
+            if (recovery.PendingActions.ContainsKey(id))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Pending,
+                    "A durable action intent already exists; reconciliation/observation must resolve it first.");
+                continue;
+            }
+
+            if (recovery.Incidents.TryGetValue(id, out currentIncident) && currentIncident.IsOpen &&
+                currentIncident.LastAttemptUtc is { } lastAttempt &&
+                context.NowUtc - lastAttempt < _attemptPolicy.Cooldown)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.WaitingForRetry,
+                    $"Retry cooldown expires at {lastAttempt + _attemptPolicy.Cooldown:O}.");
+                continue;
+            }
+
+            var samples = await _loadProvider.GetWindowAsync(_loadPolicy.Window, cancellationToken)
+                .ConfigureAwait(false);
+            var loadDecision = LoadWindowEvaluator.Evaluate(
+                samples, _loadPolicy.RequiredSamples, _loadPolicy.CpuThresholdPercent,
+                _loadPolicy.DiskQueueThreshold, _loadPolicy.MaximumSampleAge, context.NowUtc);
+
+            if (!loadDecision.AllowsStart)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.DeferredByLoad,
+                    "Launch deferred: " + loadDecision.Reason);
+                return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands);
+            }
+
+            // PrepareStart persists Prepared with CAS before the command executor is reached.
+            var actionId = Guid.NewGuid();
+            var prepared = await _recoveryCoordinator.PrepareStartAsync(
+                id, actionId, _attemptPolicy, context.NowUtc, cancellationToken, recovery.Generation)
+                .ConfigureAwait(false);
+
+            await _commandExecutor.StartServiceAsync(
+                component.ServiceName ?? throw new InvalidOperationException(
+                    $"StartIfStopped component '{id}' has no Windows service name."),
+                cancellationToken).ConfigureAwait(false);
+
+            // If this write fails, the durable Prepared intent remains for startup reconciliation.
+            await _recoveryCoordinator.MarkStartIssuedAsync(
+                id, actionId, _attemptPolicy, context.NowUtc, cancellationToken, prepared.Generation)
+                .ConfigureAwait(false);
+
+            results[id] = Result(id, ScheduledComponentStatus.StartIssued,
+                "Start request accepted; durable Issued state was confirmed.");
+            return new SchedulingCycleResult(results, id, loadDecision, true);
+        }
+
+        return new SchedulingCycleResult(results, null, null, context.StartupGate.CanExecuteScmCommands);
+    }
+
+    private static ScheduledComponentResult Result(
+        string id, ScheduledComponentStatus status, string reason, string? dependency = null) =>
+        new(id, status, reason, dependency);
+}

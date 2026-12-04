@@ -58,7 +58,7 @@ public static class DagLaunchSchedulerTests
             Fact("a-sql", ServiceStatus.Stopped, ReadinessStatus.Unknown),
             Fact("b-onec", ServiceStatus.Stopped, ReadinessStatus.Unknown),
             Fact("z-rabbit", ServiceStatus.Stopped, ReadinessStatus.Unknown)), Gate(true), StableSamples(), snapshot);
-        Equal("rabbit", run.Result.StartedComponentId);
+        Equal("z-rabbit", run.Result.StartedComponentId);
         Equal(1, run.Commands.StartCount);
         Equal(ScheduledComponentStatus.Critical, run.Result.Components["a-sql"].Status);
         Equal(ScheduledComponentStatus.BlockedByDependency, run.Result.Components["b-onec"].Status);

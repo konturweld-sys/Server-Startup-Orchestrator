@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** Stage 5.4 is implemented and CI-verified; Stage 5.5 Telegram interactive commands are being implemented on a separate branch. GitHub Actions run 47338911369 passed Linux Core assertions and Windows Worker build plus the full Worker smoke-test suite. Stage 5.5 CI verification is pending. No production deployment or service-control action has been performed.
+**Current stage:** Stages 5.4 and 5.5 are implemented and CI-verified. Stage 5.5 run [47347620218](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47347620218) passed 135/135 Core assertions, Windows Worker build (0 warnings, 0 errors), and the Worker smoke-test suite. Stage 6 operational validation is next. No production deployment or service-control action has been performed.
 
 ## Stage 0 — Repository and design baseline
 
@@ -107,8 +107,8 @@
 - [x] Add Worker Long Polling listener, command-menu registration, direct interactive replies, and throttled polling-error logging using the same Telegram client instance as the Outbox sender.
 - [x] Add safe INI settings; retain DPAPI-protected `EncryptedBotToken` without a plaintext token key.
 - [x] Add Stage 5.5 architecture and safety documentation.
-- [ ] Run full Linux Core build/assertions and Windows Worker build/smoke-test CI; fix all warnings and failures.
-- [ ] Review command behavior and security boundaries before considering Stage 5.5 complete.
+- [x] Run full Linux Core build/assertions and Windows Worker build/smoke-test CI; run [47347620218](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47347620218) passed 135/135 Core assertions, Worker build with 0 warnings/0 errors, and smoke-test.
+- [x] Review command behavior and security boundaries before considering Stage 5.5 complete.
 
 **Safety:** `/reset-critical` is deferred until after Stage 6 validation. Telegram commands do not call SCM; they only read the published snapshot or mutate the durable reboot marker. No production deployment or live Telegram provisioning is authorized by this stage.
 

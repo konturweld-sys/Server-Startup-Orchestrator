@@ -1068,6 +1068,8 @@ static void SampleIniPassesSemanticValidation()
 
     Equal(true, result.IsValid);
     Equal(11, result.Configuration!.Components.Count);
+    Equal(60, result.Configuration.Telegram.RepeatNotificationCooldownMinutes);
+    Equal(256, result.Configuration.Telegram.NotificationQueueCapacity);
     var order = result.Configuration.ComponentStartupOrder.ToList();
     Equal(true, order.IndexOf("sql-default") < order.IndexOf("gitea"));
     Equal(true, order.IndexOf("onec-agent") < order.IndexOf("onec-cluster-manager"));

@@ -174,6 +174,15 @@ public static class RecoveryStateSnapshotValidator
                     if (incident is null || !incident.AttemptInProgress)
                         errors.Add($"Issued action for '{componentId}' must have a counted attempt in progress.");
                     break;
+                case RecoveryActionPhase.ConfirmedRunningAwaitingReadiness:
+                    if (intent.IssuedAtUtc is { } confirmedIssuedAt &&
+                        (confirmedIssuedAt.Offset != TimeSpan.Zero || confirmedIssuedAt < intent.PreparedAtUtc))
+                        errors.Add($"Confirmed-running action for '{componentId}' has an invalid issued timestamp.");
+                    if (incident is null ||
+                        (intent.IssuedAtUtc is null && incident.AttemptInProgress) ||
+                        (intent.IssuedAtUtc is not null && !incident.AttemptInProgress))
+                        errors.Add($"Confirmed-running action for '{componentId}' has inconsistent attempt accounting.");
+                    break;
 
                 default:
                     errors.Add($"Pending action for '{componentId}' has an unsupported phase.");

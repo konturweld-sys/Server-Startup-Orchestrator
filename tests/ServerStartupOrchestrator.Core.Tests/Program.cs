@@ -673,6 +673,8 @@ static void FileStoreRoundTripsSnapshot()
 
         Equal(snapshot.Generation, loaded!.Generation);
         Equal(RecoveryActionPhase.Prepared, loaded.PendingActions["gitea"].Phase);
+        Equal(snapshot.Incidents["gitea"].IncidentId, loaded.Incidents["gitea"].IncidentId);
+        Equal(snapshot.Incidents["gitea"].StartedAtUtc, loaded.Incidents["gitea"].StartedAtUtc);
         Equal(true, RecoveryStateSnapshotValidator.Validate(loaded).IsValid);
     });
 }

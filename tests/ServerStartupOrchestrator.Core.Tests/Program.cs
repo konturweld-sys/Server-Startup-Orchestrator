@@ -516,9 +516,16 @@ static void EnabledTelegramRequiresCredentials()
 
 static void ManagedProcessCannotBeStarted()
 {
-    var ini = ValidIni().Replace(
-        "[Component.gitea]\nEnabled=true\nKind=WindowsService\nServiceName=gitea\nRequiredDependencies=sql-default\nProbeSet=service-running,http-health\nActionPolicy=ObserveOnly",
-        "[Component.gitea]\nEnabled=true\nKind=ManagedProcess\nProcessName=gitea\nRequiredDependencies=sql-default\nProbeSet=service-running,http-health\nActionPolicy=StartIfStopped");
+    var ini = ValidIni();
+    var marker = ini.IndexOf("[Component.gitea]", StringComparison.Ordinal);
+    var giteaSection = ini[marker..]
+        .Replace("Kind=WindowsService", "Kind=ManagedProcess")
+        .Replace("ServiceName=gitea", "ProcessName=gitea")
+        .Replace("ActionPolicy=ObserveOnly", "ActionPolicy=StartIfStopped");
+    ini = ini[..marker] + giteaSection;
+
+    Equal(true, ini.Contains("Kind=ManagedProcess", StringComparison.Ordinal));
+    Equal(true, ini.Contains("ActionPolicy=StartIfStopped", StringComparison.Ordinal));
     var result = IniConfigurationLoader.Load(ini);
 
     Equal(false, result.IsValid);
@@ -590,9 +597,18 @@ static void RegistryRejectsEmptyDependencyEntry()
 
 static void ApplicationEndpointRequiresEndpoint()
 {
-    var ini = ValidIni().Replace(
-        "[Component.gitea]\\nEnabled=true\\nKind=WindowsService\\nServiceName=gitea\\nRequiredDependencies=sql-default\\nProbeSet=service-running,http-health\\nHttpUrl=http://127.0.0.1:3000/api/healthz\\nExpectedHttpStatusCode=200\\nActionPolicy=ObserveOnly",
-        "[Component.gitea]\\nEnabled=true\\nKind=ApplicationEndpoint\\nRequiredDependencies=sql-default\\nProbeSet=service-running\\nActionPolicy=ObserveOnly");
+    var ini = ValidIni();
+    var marker = ini.IndexOf("[Component.gitea]", StringComparison.Ordinal);
+    var giteaSection = ini[marker..]
+        .Replace("Kind=WindowsService", "Kind=ApplicationEndpoint")
+        .Replace("ServiceName=gitea\n", "")
+        .Replace("ProbeSet=service-running,http-health", "ProbeSet=service-running")
+        .Replace("HttpUrl=http://127.0.0.1:3000/api/healthz\n", "")
+        .Replace("ExpectedHttpStatusCode=200\n", "");
+    ini = ini[..marker] + giteaSection;
+
+    Equal(true, ini.Contains("Kind=ApplicationEndpoint", StringComparison.Ordinal));
+    Equal(false, ini.Contains("HttpUrl=", StringComparison.Ordinal));
     var result = IniConfigurationLoader.Load(ini);
 
     Equal(false, result.IsValid);

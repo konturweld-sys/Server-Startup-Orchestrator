@@ -222,8 +222,11 @@ public sealed class DagLaunchScheduler(
             // preserve the intent for reconciliation but do not begin a new SCM side effect.
             cancellationToken.ThrowIfCancellationRequested();
 
+            var startTimeout = TimeSpan.FromSeconds(
+                component.ServiceStartTimeoutSeconds ?? context.DefaultServiceStartTimeoutSeconds);
             await _commandExecutor.StartServiceAsync(
                 serviceName,
+                startTimeout,
                 cancellationToken).ConfigureAwait(false);
 
             // If this write fails, the durable Prepared intent remains for startup reconciliation.

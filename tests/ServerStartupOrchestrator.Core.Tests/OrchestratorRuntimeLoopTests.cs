@@ -140,25 +140,30 @@ internal static class OrchestratorRuntimeLoopTests
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sink = new DelegateSink(async (_, ct) =>
+        var delivered = new List<string>();
+        var sink = new DelegateSink(async (item, ct) =>
         {
-            entered.TrySetResult();
-            await release.Task.WaitAsync(ct);
+            if (item.ComponentId == "first")
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(ct);
+            }
+            delivered.Add(item.ComponentId);
         });
-        var dispatcher = Dispatcher(sink);
+        var dispatcher = new DiagnosticNotificationDispatcher(sink,
+            new DiagnosticNotificationPolicy(TimeSpan.FromMinutes(60), 2, 1, TimeSpan.Zero));
         var worker = dispatcher.RunAsync(CancellationToken.None);
-        var first = Event("first", InitialNow);
-        Equal(true, dispatcher.TryEnqueue(first));
+        Equal(true, dispatcher.TryEnqueue(Event("first", InitialNow)));
         entered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
 
-        var second = Event("second", InitialNow.AddSeconds(1));
-        var enqueue = Task.Run(() => dispatcher.TryEnqueue(second));
-        Equal(true, enqueue.Wait(TimeSpan.FromMilliseconds(250)));
-        Equal(true, enqueue.Result);
+        Equal(true, dispatcher.TryEnqueue(Event("second", InitialNow.AddSeconds(1))));
+        Equal(true, dispatcher.TryEnqueue(Event("third", InitialNow.AddSeconds(2))));
+        Equal(true, dispatcher.TryEnqueue(Event("fourth", InitialNow.AddSeconds(3))));
 
         release.TrySetResult();
         dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
         worker.GetAwaiter().GetResult();
+        Equal("first,third,fourth", string.Join(",", delivered));
     }
 
     private static void CancellationPreservesPreparedState()

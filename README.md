@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** design baseline includes the functional specification, component state machine, INI contract, initial component registry, uniform readiness-probe contract, and load-aware startup scheduling design. Implementation has not started.
+**Stage:** design baseline includes the functional specification, component state machine, INI contract, initial component registry, readiness-probe contract, and load-aware startup scheduling design. The platform-neutral Core implementation has started; Windows adapters and runtime host are not yet implemented.
 
 The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 

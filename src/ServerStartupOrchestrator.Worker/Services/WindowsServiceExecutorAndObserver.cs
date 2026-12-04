@@ -162,6 +162,10 @@ public sealed class WindowsServiceExecutorAndObserver : IComponentFactObserver, 
         {
             return ServiceStatus.Unknown;
         }
+        catch (UnauthorizedAccessException)
+        {
+            return ServiceStatus.Unknown;
+        }
     }
 
     private ComponentObservedFact Unknown(string id, string reason) =>

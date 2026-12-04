@@ -10,6 +10,8 @@ internal static class RestartClassifierTests
         ("Changed boot with valid marker classifies as planned reboot", ValidMarkerClassifiesAsPlanned),
         ("Changed boot without marker classifies as unexpected reboot", MissingMarkerClassifiesAsUnexpected),
         ("Expired or mismatched marker cannot classify a planned reboot", InvalidMarkerClassifiesAsUnexpected),
+        ("Missing baseline establishes initial state without allowing immediate actions", InitialBaselineBlocksImmediateActions),
+        ("Marker created before baseline is rejected", OldMarkerIsRejected),
         ("Missing baseline or unreliable snapshot blocks automatic actions", IndeterminateBlocksActions)
     ];
 
@@ -52,7 +54,7 @@ internal static class RestartClassifierTests
         Check(mismatchedResult.ShouldConsumeMarker, "Mismatched marker was not scheduled for consumption.");
     }
 
-    private static void IndeterminateBlocksActions()
+    private static void InitialBaselineBlocksImmediateActions()\n    {\n        var result = Classifier().Classify(Current("boot-A", BootTime), null, null);\n        Check(result.Kind == RestartKind.InitialBaselineEstablished, "Missing baseline did not establish initial boot state.");\n        Check(!result.AllowAutomaticRecoveryActions, "Initial baseline unexpectedly allowed immediate actions.");\n    }\n\n    private static void OldMarkerIsRejected()\n    {\n        var old = ValidMarker() with { CreatedAtUtc = Now.AddMinutes(-2) };\n        var result = Classifier().Classify(Current("boot-B", BootTime.AddHours(4)), Baseline(), old);\n        Check(result.Kind == RestartKind.UnexpectedWindowsReboot, "Marker created before baseline was accepted.");\n    }\n\n    private static void IndeterminateBlocksActions()
     {
         var classifier = Classifier();
         var missingBaseline = classifier.Classify(Current("boot-A", BootTime), null, ValidMarker());
@@ -85,7 +87,7 @@ internal static class RestartClassifierTests
 
     private static PlannedRebootMarker ValidMarker() =>
         new(Guid.Parse("3e0d2ef0-447f-4d82-a6c7-b7c3916a6c4a"),
-            "boot-A", Now.AddMinutes(-10), Now.AddHours(1), "обслуживание");
+            "boot-A", Now.AddSeconds(-30), Now.AddHours(1), "обслуживание");
 
     private static void Check(bool condition, string message)
     {

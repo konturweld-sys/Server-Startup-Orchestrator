@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core and all 86 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** Core and all 91 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, restart restoration, and deterministic OS restart classification. Durable boot baseline/marker integration and development-workstation verification remain pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

@@ -19,7 +19,9 @@ public sealed class OrchestratorRuntimeLoop(
     DagLaunchScheduler launchScheduler,
     DiagnosticNotificationDispatcher notifications,
     IOrchestratorClock? clock = null,
-    int maximumConcurrentObservations = 8)
+    int maximumConcurrentObservations = 8,
+    AtomicRuntimeStatusProvider? statusPublisher = null,
+    IServerLoadProvider? statusLoadProvider = null)
 {
     private readonly OrchestratorConfiguration _configuration =
         configuration ?? throw new ArgumentNullException(nameof(configuration));
@@ -39,10 +41,15 @@ public sealed class OrchestratorRuntimeLoop(
     private readonly int _maximumConcurrentObservations = maximumConcurrentObservations >= 1
         ? maximumConcurrentObservations
         : throw new ArgumentOutOfRangeException(nameof(maximumConcurrentObservations));
+    private readonly AtomicRuntimeStatusProvider? _statusPublisher = statusPublisher;
+    private readonly IServerLoadProvider? _statusLoadProvider = statusLoadProvider;
+    private DateTimeOffset _startedAtUtc;
+    private long _tickNumber;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        _startedAtUtc = _clock.UtcNow.ToUniversalTime();
         var stabilization = TimeSpan.FromSeconds(_configuration.General.InitialStabilizationSeconds);
         if (stabilization > TimeSpan.Zero)
             await _clock.DelayAsync(stabilization, cancellationToken).ConfigureAwait(false);
@@ -108,6 +115,7 @@ public sealed class OrchestratorRuntimeLoop(
                     cancellationToken).ConfigureAwait(false);
                 var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
+                snapshot = committedAfterSchedule;
                 PublishSchedulingEvents(result, committedAfterSchedule);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -129,6 +137,8 @@ public sealed class OrchestratorRuntimeLoop(
                 _notifications.TryEnqueue(failure.Event);
             }
 
+            await PublishRuntimeStatusAsync(snapshot, observations, gate, cancellationToken).ConfigureAwait(false);
+
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
             var elapsed = _clock.GetElapsedTime(cycleStarted);
             TimeSpan remaining;
@@ -147,6 +157,80 @@ public sealed class OrchestratorRuntimeLoop(
             if (remaining > TimeSpan.Zero)
                 await _clock.DelayAsync(remaining, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task PublishRuntimeStatusAsync(
+        RecoveryStateSnapshot? state,
+        IReadOnlyDictionary<string, ComponentObservedFact> observations,
+        StartupGateState gate,
+        CancellationToken cancellationToken)
+    {
+        if (_statusPublisher is null)
+            return;
+
+        ServerLoadSnapshot? load = null;
+        if (_statusLoadProvider is not null)
+        {
+            try
+            {
+                var samples = await _statusLoadProvider.GetWindowAsync(TimeSpan.FromSeconds(1), cancellationToken)
+                    .ConfigureAwait(false);
+                load = samples.LastOrDefault(sample => sample.IsKnown);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Status publication must not interrupt the watchdog; load is explicitly Unknown.
+            }
+        }
+
+        var components = new List<ComponentRuntimeStatusItem>();
+        foreach (var component in _configuration.Components.Where(item => item.Enabled))
+        {
+            observations.TryGetValue(component.Id, out var fact);
+            state?.Incidents.TryGetValue(component.Id, out var incident);
+            var service = fact?.ServiceStatus ?? ServiceStatus.Unknown;
+            var readiness = fact?.Readiness ?? ReadinessStatus.Unknown;
+            var orchestration = incident?.IsCritical == true
+                ? OrchestrationState.Critical
+                : service == ServiceStatus.Running && readiness == ReadinessStatus.Ready
+                    ? OrchestrationState.Healthy
+                    : readiness == ReadinessStatus.NotReady
+                        ? OrchestrationState.Degraded
+                        : readiness == ReadinessStatus.Unknown
+                            ? OrchestrationState.ReadinessUnknown
+                            : service == ServiceStatus.Stopped
+                                ? OrchestrationState.Pending
+                                : OrchestrationState.Degraded;
+
+            components.Add(new ComponentRuntimeStatusItem(
+                component.Id,
+                component.ActionPolicy,
+                service,
+                readiness,
+                orchestration,
+                incident?.IsOpen == true ? incident.IncidentId : null,
+                incident?.AttemptsIssued ?? 0,
+                _configuration.General.MaxStartAttempts,
+                fact?.Diagnostic ?? (fact is null ? "No observation is available for this tick." : string.Empty)));
+        }
+
+        var effectiveGate = GetExecutionGate(gate);
+        var snapshot = new RuntimeStatusSnapshot(
+            Interlocked.Increment(ref _tickNumber),
+            _clock.UtcNow.ToUniversalTime(),
+            _startedAtUtc,
+            load,
+            effectiveGate,
+            _configuration.General.DryRun,
+            _configuration.General.ActionsEnabled,
+            state?.BootBaseline,
+            state?.ActiveRebootMarker,
+            components);
+        _statusPublisher.Publish(snapshot);
     }
 
     private async Task<IReadOnlyDictionary<string, ComponentObservedFact>> ObserveAllAsync(

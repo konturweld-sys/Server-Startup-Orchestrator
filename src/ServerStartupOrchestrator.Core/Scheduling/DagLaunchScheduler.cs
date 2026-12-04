@@ -131,6 +131,13 @@ public sealed class DagLaunchScheduler(
                 continue;
             }
 
+            if (context.MaintenanceComponentIds?.Contains(id) == true)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.MaintenancePaused,
+                    "Automated actions are paused for this component by maintenance mode.");
+                continue;
+            }
+
             if (component.ActionPolicy == ManagementPolicy.ObserveOnly)
             {
                 const string reason = "ActionPolicy is ObserveOnly; status is observed but SCM start is never requested.";
@@ -201,7 +208,7 @@ public sealed class DagLaunchScheduler(
                 var reason = "Launch deferred: " + loadDecision.Reason;
                 results[id] = Result(id, ScheduledComponentStatus.DeferredByLoad, reason);
                 diagnostics.Add(new SchedulingDiagnosticEvent(id, "DeferredByLoad", reason));
-                CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, results);
+                CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, context.MaintenanceComponentIds, results);
                 return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands)
                 {
                     Diagnostics = diagnostics.AsReadOnly()
@@ -255,6 +262,7 @@ public sealed class DagLaunchScheduler(
         IReadOnlyDictionary<string, ComponentObservedFact> facts,
         RecoveryStateSnapshot recovery,
         StartupGateState gate,
+        IReadOnlySet<string>? maintenanceComponentIds,
         IDictionary<string, ScheduledComponentResult> results)
     {
         foreach (var id in order)
@@ -301,6 +309,13 @@ public sealed class DagLaunchScheduler(
             {
                 results[id] = Result(id, ScheduledComponentStatus.AwaitingReadiness,
                     "Service is running; readiness is not yet confirmed. No duplicate Start is issued.");
+                continue;
+            }
+
+            if (maintenanceComponentIds?.Contains(id) == true)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.MaintenancePaused,
+                    "Automated actions are paused for this component by maintenance mode.");
                 continue;
             }
 

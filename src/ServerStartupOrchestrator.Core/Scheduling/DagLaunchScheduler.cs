@@ -123,12 +123,6 @@ public sealed class DagLaunchScheduler(
                 continue;
             }
 
-            if (context.StartupGate.UnresolvedComponentIds.Contains(id))
-            {
-                results[id] = Result(id, ScheduledComponentStatus.Unknown, "Component remains unresolved by startup reconciliation.");
-                continue;
-            }
-
             if (recovery.Incidents.TryGetValue(id, out var currentIncident) &&
                 currentIncident.IsOpen && currentIncident.IsCritical)
             {
@@ -285,12 +279,8 @@ public sealed class DagLaunchScheduler(
             }
 
             var parent = components[id].RequiredDependencies.FirstOrDefault(parentId =>
-                gate.UnresolvedComponentIds.Contains(parentId) ||
-                !facts.TryGetValue(parentId, out var parentFact) ||
-                parentFact.ServiceStatus != ServiceStatus.Running ||
-                parentFact.Readiness != ReadinessStatus.Ready ||
-                recovery.Incidents.TryGetValue(parentId, out var parentIncident) &&
-                parentIncident.IsOpen && parentIncident.IsCritical);
+                !results.TryGetValue(parentId, out var parentResult) ||
+                parentResult.Status != ScheduledComponentStatus.Healthy);
 
             if (parent is not null)
             {

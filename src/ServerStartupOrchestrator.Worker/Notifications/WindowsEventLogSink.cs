@@ -26,13 +26,13 @@ public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger)
         {
             EventLog.WriteEntry(Source, message, type, item.Severity == OrchestratorEventSeverity.Critical ? 9001 : 9002);
         }
-        catch (Exception primaryException) when (primaryException is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        catch (Exception primaryException)
         {
             try
             {
                 EventLog.WriteEntry(FallbackSource, message, type, item.Severity == OrchestratorEventSeverity.Critical ? 9001 : 9002);
             }
-            catch (Exception fallbackException) when (fallbackException is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            catch (Exception fallbackException)
             {
                 logger.LogError("Windows Event Log write failed for {EventCode}; primary={PrimaryType}; fallback={FallbackType}",
                     item.EventCode, primaryException.GetType().Name, fallbackException.GetType().Name);
@@ -47,10 +47,10 @@ public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger)
         {
             EventLog.WriteEntry(Source, safeMessage, type, 9000);
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        catch (Exception exception)
         {
             try { EventLog.WriteEntry(FallbackSource, safeMessage, type, 9000); }
-            catch (Exception fallbackException) when (fallbackException is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            catch (Exception fallbackException)
             {
                 logger.LogError("Windows Event Log lifecycle write failed; primary={PrimaryType}; fallback={FallbackType}",
                     exception.GetType().Name, fallbackException.GetType().Name);

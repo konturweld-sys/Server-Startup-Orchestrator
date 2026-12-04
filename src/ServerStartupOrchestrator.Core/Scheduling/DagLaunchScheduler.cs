@@ -218,6 +218,10 @@ public sealed class DagLaunchScheduler(
                 id, actionId, _attemptPolicy, context.NowUtc, cancellationToken, recovery.Generation)
                 .ConfigureAwait(false);
 
+            // If shutdown was requested after Prepared was durably committed,
+            // preserve the intent for reconciliation but do not begin a new SCM side effect.
+            cancellationToken.ThrowIfCancellationRequested();
+
             await _commandExecutor.StartServiceAsync(
                 serviceName,
                 cancellationToken).ConfigureAwait(false);

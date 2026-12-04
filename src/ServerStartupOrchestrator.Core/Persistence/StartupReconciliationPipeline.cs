@@ -209,8 +209,14 @@ public sealed class StartupReconciliationPipeline(
     /// Rechecks only previously unresolved components and durable outstanding actions.
     /// It deliberately does not rerun boot classification or rewrite the OS boot baseline.
     /// </summary>
+    public Task<StartupGateState> ReconcileOutstandingAsync(
+        StartupGateState currentGate,
+        CancellationToken cancellationToken) =>
+        ReconcileOutstandingAsync(currentGate, null, cancellationToken);
+
     public async Task<StartupGateState> ReconcileOutstandingAsync(
         StartupGateState currentGate,
+        IReadOnlyDictionary<string, ComponentObservedFact>? cycleObservations,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(currentGate);
@@ -248,16 +254,24 @@ public sealed class StartupReconciliationPipeline(
         {
             cancellationToken.ThrowIfCancellationRequested();
             ComponentObservedFact fact;
-            try
+            if (cycleObservations is not null &&
+                cycleObservations.TryGetValue(componentId, out var cycleFact))
             {
-                fact = await _observer.ObserveAsync(componentId, cancellationToken).ConfigureAwait(false);
+                fact = cycleFact;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception exception)
+            else
             {
-                unresolved.Add(componentId);
-                diagnostics.Add($"{componentId}: observation failed: {exception.Message}");
-                continue;
+                try
+                {
+                    fact = await _observer.ObserveAsync(componentId, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    unresolved.Add(componentId);
+                    diagnostics.Add($"{componentId}: observation failed: {exception.Message}");
+                    continue;
+                }
             }
 
             if (fact is null ||

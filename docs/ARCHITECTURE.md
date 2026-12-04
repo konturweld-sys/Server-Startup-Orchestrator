@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Design baseline. Implementation details remain subject to the approved specification and outstanding verification items.
+**Status:** Core control-loop and notification primitives are implemented on platform-neutral `net10.0`; Windows Worker Service adapters and production integration remain pending.
 
 ## 1. Proposed technology boundary
 
@@ -93,7 +93,7 @@ The notification dispatcher should:
 - never block the recovery scheduler;
 - redact the token from exceptions and diagnostics.
 
-The durable queue must contain message content and incident identifiers only, never the bot token.
+Any future durable queue must contain message content and incident identifiers only, never the bot token.
 
 ## 9. DPAPI and service identity
 

@@ -12,8 +12,19 @@ public sealed class WindowsPerformanceCounterReader : IPerformanceCounterReader
     public WindowsPerformanceCounterReader()
     {
         ThrowIfDisposed();
-        _cpu = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total", readOnly: true);
-        _disk = new PerformanceCounter("PhysicalDisk", "Current Disk Queue Length", "_Total", readOnly: true);
+        try
+        {
+            _cpu = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total", readOnly: true);
+            _disk = new PerformanceCounter("PhysicalDisk", "Current Disk Queue Length", "_Total", readOnly: true);
+        }
+        catch
+        {
+            _cpu?.Dispose();
+            _disk?.Dispose();
+            _cpu = null;
+            _disk = null;
+            throw;
+        }
     }
 
     public float ReadCpuUtilityPercent()

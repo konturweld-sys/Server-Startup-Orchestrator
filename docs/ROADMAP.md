@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and 86 dependency-free automated checks are committed. The 78-check persistence baseline passed in GitHub Actions with .NET SDK 10.0.404; seven new coordinator resilience checks are awaiting CI. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and 86 dependency-free automated checks are committed. All 86 checks passed in GitHub Actions with .NET SDK 10.0.404, including the seven coordinator resilience checks. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 

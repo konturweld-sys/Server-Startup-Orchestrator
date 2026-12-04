@@ -24,7 +24,7 @@ The controller must:
 
 The Core syntax parser currently implements the lexical rules below; semantic validation is a separate layer:
 
-- blank lines and full-line comments beginning with `; ` are ignored;
+- blank lines and full-line comments beginning with `;` are ignored;
 - section and key lookup is case-insensitive;
 - a key/value entry must appear after a section header;
 - the first `=` separates key from value; later equals signs belong to the value;

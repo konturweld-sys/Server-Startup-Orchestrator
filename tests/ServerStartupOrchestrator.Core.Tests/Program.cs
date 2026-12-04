@@ -75,7 +75,13 @@ var tests = new (string Name, Action Run)[]
     ("Fresh Healthy observation closes pending incident", HealthyObservationClosesPendingIncident),
     ("Expired ambiguous Prepared action requires manual review", ExpiredPreparedActionRequiresReview),
     ("Snapshot rejects in-progress incident without Issued intent", SnapshotRejectsUnmatchedInProgressIncident),
-    ("Recovery transitions reject backward timestamps", RecoveryTransitionsRejectBackwardTime)
+    ("Recovery transitions reject backward timestamps", RecoveryTransitionsRejectBackwardTime),
+    ("File state store returns null when no state exists", FileStoreReturnsNullForMissingState),
+    ("File state store saves and reloads a validated snapshot", FileStoreRoundTripsSnapshot),
+    ("File state store atomically replaces an older generation", FileStoreReplacesOlderGeneration),
+    ("File state store rejects stale expected generation", FileStoreRejectsStaleGeneration),
+    ("File state store rejects corrupt JSON", FileStoreRejectsCorruptJson),
+    ("File state store refuses invalid snapshots", FileStoreRejectsInvalidSnapshot)
 };
 
 var failures = new List<string>();
@@ -607,6 +613,147 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void FileStoreReturnsNullForMissingState()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var loaded = store.LoadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Equal(null, loaded);
+    });
+}
+
+static void FileStoreRoundTripsSnapshot()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var snapshot = RecoveryStateTransition.PrepareStart(
+            RecoveryStateSnapshot.Empty(Now()),
+            "gitea",
+            Guid.Parse("40000000-0000-0000-0000-000000000001"),
+            RetryPolicy(),
+            Now());
+
+        store.SaveAsync(snapshot, 0, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var loaded = store.LoadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        Equal(snapshot.Generation, loaded!.Generation);
+        Equal(RecoveryActionPhase.Prepared, loaded.PendingActions["gitea"].Phase);
+        Equal(true, RecoveryStateSnapshotValidator.Validate(loaded).IsValid);
+    });
+}
+
+static void FileStoreReplacesOlderGeneration()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var actionId = Guid.Parse("40000000-0000-0000-0000-000000000002");
+        var prepared = RecoveryStateTransition.PrepareStart(
+            RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+        store.SaveAsync(prepared, 0, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        var issued = RecoveryStateTransition.MarkStartIssued(
+            prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+        store.SaveAsync(issued, prepared.Generation, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        var loaded = store.LoadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Equal(issued.Generation, loaded!.Generation);
+        Equal(RecoveryActionPhase.Issued, loaded.PendingActions["gitea"].Phase);
+        Equal(1, loaded.Incidents["gitea"].AttemptsIssued);
+    });
+}
+
+static void FileStoreRejectsStaleGeneration()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var snapshot = RecoveryStateTransition.PrepareStart(
+            RecoveryStateSnapshot.Empty(Now()),
+            "gitea",
+            Guid.Parse("40000000-0000-0000-0000-000000000003"),
+            RetryPolicy(),
+            Now());
+        store.SaveAsync(snapshot, 0, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        try
+        {
+            store.SaveAsync(snapshot, 0, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+        catch (RecoveryStateConcurrencyException exception)
+        {
+            Equal(0L, exception.ExpectedGeneration);
+            Equal(1L, exception.ActualGeneration);
+            return;
+        }
+
+        throw new InvalidOperationException("Expected stale generation rejection.");
+    });
+}
+
+static void FileStoreRejectsCorruptJson()
+{
+    WithTempDirectory(directory =>
+    {
+        var path = Path.Combine(directory, "recovery-state.json");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(path, "{ this is not valid JSON");
+
+        var store = new JsonFileRecoveryStateStore(path);
+        try
+        {
+            store.LoadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+        catch (RecoveryStateCorruptException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Expected corrupt recovery state rejection.");
+    });
+}
+
+static void FileStoreRejectsInvalidSnapshot()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var invalid = new RecoveryStateSnapshot(
+            schemaVersion: 99,
+            generation: 1,
+            savedAtUtc: Now(),
+            incidents: new Dictionary<string, RecoveryIncidentState>(),
+            pendingActions: new Dictionary<string, RecoveryActionIntent>());
+
+        try
+        {
+            store.SaveAsync(invalid, 0, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+        catch (RecoveryStateCorruptException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Expected invalid snapshot rejection.");
+    });
+}
+
+static void WithTempDirectory(Action<string> action)
+{
+    var directory = Path.Combine(Path.GetTempPath(), "sso-core-tests-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        action(directory);
+    }
+    finally
+    {
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
 }
 
 static void EmptyRecoverySnapshotIsValid()

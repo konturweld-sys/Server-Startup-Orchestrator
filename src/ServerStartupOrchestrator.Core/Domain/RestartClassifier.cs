@@ -23,6 +23,11 @@ public sealed record SystemBootSnapshot(
     DateTimeOffset? CurrentBootTimeUtc,
     DateTimeOffset CurrentUtcNow);
 
+public sealed record OsBootSessionState(
+    RestartKind RestartKind,
+    DateTimeOffset RecordedAtUtc,
+    string DiagnosticReason);
+
 public sealed record BootBaselineState(
     string LastKnownBootId,
     DateTimeOffset LastKnownBootTimeUtc,

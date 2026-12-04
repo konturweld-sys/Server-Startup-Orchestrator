@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** Stage 5.4 code is implemented and CI-verified. GitHub Actions run 47337854100 passed Linux Core assertions and Windows Worker build plus the full Worker smoke-test suite (durable Outbox, redaction, quarantine, Telegram 429/retry/acknowledgement, and isolated runtime composition). Stage 6 operational validation is next. No production deployment or service-control action has been performed.
+**Current stage:** Stage 5.4 is implemented and CI-verified; Stage 5.5 Telegram interactive commands are being implemented on a separate branch. GitHub Actions run 47338911369 passed Linux Core assertions and Windows Worker build plus the full Worker smoke-test suite. Stage 5.5 CI verification is pending. No production deployment or service-control action has been performed.
 
 ## Stage 0 — Repository and design baseline
 
@@ -95,7 +95,22 @@
 - [x] Implement durable filesystem Outbox, Critical-priority handling, corruption quarantine, secret redaction, Windows Event Log sink, and Telegram.Bot background sender with Retry-After and exponential backoff.
 - [x] Wire validated INI loading, DI runtime composition, load sampling, maintenance/dry-run gates, notification consumer/sender lifecycle, and Windows Service lifetime. File logging settings remain configuration metadata; only host logging and Windows Event Log are currently wired.
 
-**Acceptance:** Windows CI run [47337854100](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47337854100) builds Worker and passes `--smoke-test`; checks include read-only EventLog service observation, SCM safety gates, ambiguous Start handling, TCP/HTTP/process probes, Outbox FIFO/capacity/quarantine/redaction, Telegram 429 followed by successful acknowledgement, and isolated Worker runtime startup/shutdown. Linux Core assertions also pass. Production deployment remains unauthorized.
+**Acceptance:** Windows CI run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) builds Worker and passes `--smoke-test`; checks include read-only EventLog service observation, SCM safety gates, ambiguous Start handling, TCP/HTTP/process probes, Outbox FIFO/capacity/quarantine/redaction, Telegram 429 followed by successful acknowledgement, and isolated Worker runtime startup/shutdown. Linux Core assertions also pass. Production deployment remains unauthorized.
+
+## Stage 5.5 — Telegram interactive commands
+
+- [x] Add immutable `RuntimeStatusSnapshot` and lock-free atomic publication/read contracts in Core.
+- [x] Publish one status snapshot at the end of each watchdog tick, including scheduler outcomes and latest load evidence.
+- [x] Add Core command contracts, strict chat/user allowlisting, stale-message rejection, per-chat rate limiting, and HTML-safe responses.
+- [x] Add `RebootMarkerCoordinator` for `/plan-reboot` and `/cancel-reboot` using the existing RecoveryStateSnapshot CAS generation contract.
+- [x] Add Core tests for authorization, stale messages, rate limiting, snapshot-only status, marker generation, missing baseline, idempotent cancellation, and HTML-safe incident output.
+- [x] Add Worker Long Polling listener, command-menu registration, direct interactive replies, and throttled polling-error logging using the same Telegram client instance as the Outbox sender.
+- [x] Add safe INI settings; retain DPAPI-protected `EncryptedBotToken` without a plaintext token key.
+- [x] Add Stage 5.5 architecture and safety documentation.
+- [ ] Run full Linux Core build/assertions and Windows Worker build/smoke-test CI; fix all warnings and failures.
+- [ ] Review command behavior and security boundaries before considering Stage 5.5 complete.
+
+**Safety:** `/reset-critical` is deferred until after Stage 6 validation. Telegram commands do not call SCM; they only read the published snapshot or mutate the durable reboot marker. No production deployment or live Telegram provisioning is authorized by this stage.
 
 ## Stage 6 — Operational validation
 

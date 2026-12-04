@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 22 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 29 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 
@@ -33,8 +33,8 @@
 - [ ] Add dry-run mode as the default.
 - [x] Implement the documented component state model and pure transition evaluator.
 - [x] Add dependency-free automated Core assertions for state transitions, load-window evaluation, and dependency graph validation.
-- [x] Add automated assertions for dependency-graph validation.
-- [ ] Add tests for configuration parsing, component registry loading, and retry accounting.
+- [x] Add automated assertions for dependency-graph validation and recovery-attempt accounting.
+- [ ] Add tests for configuration parsing and component registry loading.
 
 **Acceptance:** Core builds cleanly on the pinned .NET 10 SDK; all automated tests pass; does not install itself or modify any production service.
 
@@ -66,7 +66,8 @@
 
 - [x] Implement pure dependency graph validation; runtime registry integration remains pending.
 - [ ] Implement serialized per-component recovery.
-- [ ] Implement three-attempt policy, persistent Critical state, and watchdog recovery detection after manual/system recovery.
+- [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
+- [ ] Implement durable atomic persistence and action reconciliation after controller restart.
 - [ ] Persist incident/retry state across service restarts.
 - [ ] Continue independent monitoring after a critical failure.
 

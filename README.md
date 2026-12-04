@@ -49,7 +49,8 @@ The platform-neutral Core project is located at `src/ServerStartupOrchestrator.C
 - `docs/PROBE-CONTRACTS.md` — uniform readiness result, timeout, cancellation, freshness, and aggregation contract
 - `docs/LOAD-AWARE-STARTUP.md` — CPU/disk load sampling, stable-window gate, Unknown handling, and dependency-aware start scheduling
 - `docs/BUILD-AND-DEPLOYMENT.md` — separation of development workstation and production host
-- `docs/ROADMAP.md` — implementation stages and acceptance gates\n- `docs/TELEGRAM-COMMANDS.md` — interactive command architecture and safety contract
+- `docs/ROADMAP.md` — implementation stages and acceptance gates
+- `docs/TELEGRAM-COMMANDS.md` — interactive command architecture and safety contract
 - `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled
 
 ## Safety boundary

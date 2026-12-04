@@ -24,22 +24,11 @@ The INI parser must implement the strict rules in `docs/INI-CONFIGURATION.md`. A
 
 ## 3. Control loop
 
-The service should use one coordinated scheduler rather than spawning overlapping independent loops.
+`OrchestratorRuntimeLoop` is the single Core lifecycle coordinator. It waits the configured initial stabilization interval once, obtains one reliable OS boot snapshot, and runs `StartupReconciliationPipeline` once. Each watchdog cycle then collects bounded component observations, retries only unresolved startup reconciliation without rewriting the boot baseline, loads validated recovery state, and invokes `DagLaunchScheduler`.
 
-For each cycle:
-1. load the validated in-memory configuration (reload only through a controlled, validated operation);
-2. inspect maintenance/pause state;
-3. evaluate root dependencies;
-4. schedule due read-only observations and collect bounded probe results;
-5. reject stale results for readiness and action decisions;
-6. aggregate required probe results for each component;
-7. evaluate the dependency graph;
-8. build eligible actions from the dependency graph and safety gates;
-9. execute bounded actions without blocking unrelated components;
-10. dispatch pending notifications;
-11. persist retry/cooldown state and emit diagnostic records.
+Observation concurrency is bounded; each component observation is wrapped in its configured readiness timeout and stale/future-dated facts become Unknown. The service-start timeout is passed through the scheduler command contract. The cycle uses a monotonic clock: if a 30-second cycle consumes 12 seconds, the loop waits the remaining 18 seconds. Missed intervals are skipped without accumulating schedule drift. Cancellation propagates through observation, persistence, and action boundaries; a durable `Prepared` intent remains available for reconciliation if shutdown interrupts an ambiguous command boundary.
 
-A component action must be serialized per component. Repeated cycles must not launch concurrent starts/recovery attempts for the same service. Repeated cycles must also not create overlapping copies of the same probe for the same component.
+A storage error, invalid snapshot, generation conflict, or cycle-level failure closes the SCM gate, marks managed components unresolved, and emits a Critical diagnostic. The runtime retries reconciliation on later cycles; no command is issued until durable state is validated again. Global `DryRun` / `ActionsEnabled` settings and all/selected maintenance mode are enforced before SCM commands. Independent DAG branches continue to be observed and scheduled when another branch is blocked.
 
 ## 4. Load-aware startup scheduling
 
@@ -82,9 +71,9 @@ The durable Windows file-store adapter, atomic replacement, ACLs, and service-co
 
 ## 8. Telegram delivery
 
-Telegram integration is independent of monitored applications. It must not rely on the PDM Telegram bot or 1C services.
+Telegram integration is independent of monitored applications. It must not rely on the PDM Telegram bot or 1C services. Core provides `DiagnosticNotificationDispatcher`, a bounded in-memory `Channel<OrchestratorEvent>` with `DropOldest` overflow, per-component/incident state-and-reason deduplication, configurable reminder cooldown, and isolated sink retries. Producers only call `TryEnqueue`; they never wait for Telegram. This is not a durable disk outbox: delivery persistence across process restarts remains a Worker adapter responsibility.
 
-The notification dispatcher should:
+The future Telegram sink should:
 - read the encrypted token from the INI file;
 - decrypt it only in memory under the configured service identity;
 - use HTTPS and bounded request timeouts;

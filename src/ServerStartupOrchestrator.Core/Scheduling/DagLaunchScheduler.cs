@@ -164,6 +164,10 @@ public sealed class DagLaunchScheduler(
                 return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands);
             }
 
+            var serviceName = component.ServiceName;
+            if (string.IsNullOrWhiteSpace(serviceName))
+                throw new InvalidOperationException($"StartIfStopped component '{id}' has no Windows service name.");
+
             // PrepareStart persists Prepared with CAS before the command executor is reached.
             var actionId = Guid.NewGuid();
             var prepared = await _recoveryCoordinator.PrepareStartAsync(
@@ -171,8 +175,7 @@ public sealed class DagLaunchScheduler(
                 .ConfigureAwait(false);
 
             await _commandExecutor.StartServiceAsync(
-                component.ServiceName ?? throw new InvalidOperationException(
-                    $"StartIfStopped component '{id}' has no Windows service name."),
+                serviceName,
                 cancellationToken).ConfigureAwait(false);
 
             // If this write fails, the durable Prepared intent remains for startup reconciliation.

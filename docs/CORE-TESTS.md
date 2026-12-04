@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 125 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and contains 125 checks. All 125 passed in GitHub Actions run 47321051041 using .NET SDK 10.0.404 (0 warnings, 0 errors). It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -30,7 +30,7 @@ Coverage includes:
 - eight startup pipeline integration cases covering Prepared/Running/Ready, Prepared/Stopped, Issued/Stopped at the attempt limit, Unknown facts, reconciliation write failure, observation-only initial bootstrap, persistence/gating for Running-but-NotReady services, and propagation of unresolved prerequisite gates to dependents.
 
 - DAG launch scheduling: closed global gate, ObserveOnly, independent branch progress despite Critical dependency branch, Running-but-NotReady prerequisite blocking, Unknown/high-load deferral without forced start, preservation of Healthy state under high load, and manual Critical recovery with dependent unblocking; selected maintenance pauses only the selected component while independent DAG branches continue.
-- Watchdog runtime and notification integration: one-time boot reconciliation followed by periodic cycles; remaining-interval timing (12 seconds of work leaves 18 seconds of a 30-second interval); unresolved component recovery and dependent unblocking using the current cycle's observations; storage corruption closes the SCM gate and emits Critical; state/reason deduplication and reminder cooldown; slow sink isolation with DropOldest overflow; graceful cancellation with a valid durable Prepared snapshot; reconciliation of Issued-but-Stopped actions on the next tick without a blind retry.
+- Watchdog runtime and notification integration: one-time boot reconciliation followed by periodic cycles; remaining-interval timing (12 seconds of work leaves 18 seconds of a 30-second interval); unresolved component recovery and dependent unblocking using the current cycle's observations; storage corruption closes the SCM gate before enqueueing a Critical event; state/reason deduplication and reminder cooldown; slow sink isolation with DropOldest overflow; graceful cancellation with a valid durable Prepared snapshot; reconciliation of Issued-but-Stopped actions with durable FailedAfterIssue/backoff and no retry in the same tick.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

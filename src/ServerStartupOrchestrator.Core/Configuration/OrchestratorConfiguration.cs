@@ -34,6 +34,11 @@ public sealed record TelegramConfiguration(
 {
     public int RepeatNotificationCooldownMinutes { get; init; } = 60;
     public int NotificationQueueCapacity { get; init; } = 256;
+    public bool EnableInteractiveCommands { get; init; }
+    public IReadOnlySet<long> AllowedUserIds { get; init; } = new HashSet<long>();
+    public int CommandRateLimitSeconds { get; init; } = 3;
+    public int MaxCommandAgeSeconds { get; init; } = 60;
+    public int MaxRebootMarkerMinutes { get; init; } = 120;
 }
 
 public sealed record LoggingConfiguration(

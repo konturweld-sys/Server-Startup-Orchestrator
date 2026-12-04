@@ -119,7 +119,7 @@ public sealed class StartupReconciliationPipeline(
 
                     case IntentReconciliationDecision.UnconfirmedAborted:
                         var abortedSnapshot = await _recovery.AbortPreparedActionAsync(
-                            componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                            componentId, intent!.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
                         expectedGeneration = abortedSnapshot.Generation;
                         break;
 

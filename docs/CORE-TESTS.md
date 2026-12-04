@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 63 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 58 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 

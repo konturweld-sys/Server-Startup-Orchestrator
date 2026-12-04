@@ -43,8 +43,7 @@ The application must start in dry-run mode unless an explicit, separately author
 | `ServiceStartTimeoutSeconds` | Integer | `120` | Maximum wait for SCM to report a service as running; allowed 5–300 |
 | `ReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
 | `MaxStartAttempts` | Integer | `3` | Maximum unsuccessful start actions per incident before Critical; allowed 1–5 |
-| `RecoveryDelaySeconds` | Integer | `30` | Delay between attempts; allowed 5–600 |
-
+| `RecoveryDelaySeconds` | Integer | `30` | Delay between unsuccessful start attempts; allowed 5–600 |
 | `StateDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\State` | Persistent retry/incident state directory |
 
 ### `[Maintenance]`

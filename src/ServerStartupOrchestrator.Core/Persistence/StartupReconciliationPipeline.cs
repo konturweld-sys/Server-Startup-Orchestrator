@@ -51,6 +51,7 @@ public sealed class StartupReconciliationPipeline(
             .ToArray();
         var unresolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var diagnostics = new List<string>();
+        var expectedGeneration = initial.Generation;
 
         foreach (var componentId in componentIds)
         {
@@ -97,26 +98,30 @@ public sealed class StartupReconciliationPipeline(
                 {
                     case IntentReconciliationDecision.ConfirmedExecuted:
                     case IntentReconciliationDecision.HealthyWithoutPendingIntent:
-                        await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken)
+                        var healthySnapshot = await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken)
                             .ConfigureAwait(false);
+                        expectedGeneration = healthySnapshot.Generation;
                         break;
 
                     case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
-                        await _recovery.MarkRunningAwaitingReadinessAsync(
+                        var runningSnapshot = await _recovery.MarkRunningAwaitingReadinessAsync(
                             componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                        expectedGeneration = runningSnapshot.Generation;
                         unresolved.Add(componentId);
                         diagnostics.Add($"{componentId}: service is running but has not reached readiness. {fact.Diagnostic}");
                         break;
 
                     case IntentReconciliationDecision.UnconfirmedAborted:
-                        await _recovery.AbortPreparedActionAsync(
+                        var abortedSnapshot = await _recovery.AbortPreparedActionAsync(
                             componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                        expectedGeneration = abortedSnapshot.Generation;
                         break;
 
                     case IntentReconciliationDecision.FailedAfterIssue:
-                        await _recovery.CompleteIssuedActionAsync(
+                        var failedSnapshot = await _recovery.CompleteIssuedActionAsync(
                             componentId, intent!.ActionId, RecoveryAttemptOutcome.Unsuccessful,
                             _attemptPolicy, observedAt, cancellationToken).ConfigureAwait(false);
+                        expectedGeneration = failedSnapshot.Generation;
                         break;
 
                     case IntentReconciliationDecision.KnownStoppedWithoutPendingIntent:
@@ -161,6 +166,8 @@ public sealed class StartupReconciliationPipeline(
             var persisted = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false);
             if (persisted is null)
                 throw new RecoveryStateCorruptException("Recovery state is missing after reconciliation.");
+            if (persisted.Generation != expectedGeneration)
+                throw new RecoveryStateConcurrencyException(expectedGeneration, persisted.Generation);
             foreach (var id in persisted.PendingActions.Keys)
                 unresolved.Add(id);
         }

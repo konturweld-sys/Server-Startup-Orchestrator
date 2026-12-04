@@ -128,8 +128,8 @@ internal static class WindowsOutboxSelfTests
         }
         finally
         {
-            await sender.StopAsync(CancellationTokenSource.CreateLinkedTokenSource(
-                new CancellationTokenSource(TimeSpan.FromSeconds(2)).Token).Token).ConfigureAwait(false);
+            using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await sender.StopAsync(stopTimeout.Token).ConfigureAwait(false);
         }
     }
 

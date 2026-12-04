@@ -89,6 +89,12 @@ public sealed class OrchestratorWorker(
         WindowsEventLogSink eventLog,
         CancellationToken stoppingToken)
     {
+        if (!configuration.General.Enabled)
+        {
+            eventLog.TryWriteLifecycle("Monitoring is disabled by configuration; no runtime loop was started.", EventLogEntryType.Warning);
+            return;
+        }
+
         var stateStore = new JsonFileRecoveryStateStore(
             Path.Combine(configuration.General.StateDirectory, "recovery-state.json"));
         var outbox = new FileSystemOutboxStore(
@@ -180,7 +186,22 @@ public sealed class OrchestratorWorker(
                 scheduler,
                 dispatcher);
 
-            await runtime.RunAsync(stoppingToken).ConfigureAwait(false);
+            using var samplerCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            var samplerTask = SampleLoadContinuouslyAsync(
+                loadProvider,
+                TimeSpan.FromSeconds(configuration.General.LoadSampleIntervalSeconds),
+                stabilityWindow,
+                samplerCancellation.Token);
+            try
+            {
+                await runtime.RunAsync(stoppingToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                samplerCancellation.Cancel();
+                try { await samplerTask.ConfigureAwait(false); }
+                catch (OperationCanceledException) when (samplerCancellation.IsCancellationRequested) { }
+            }
         }
         finally
         {
@@ -204,6 +225,19 @@ public sealed class OrchestratorWorker(
                 catch (OperationCanceledException) { }
                 logger.LogError("Notification consumer did not drain within the graceful-shutdown window; pending in-memory events may be lost.");
             }
+        }
+    }
+
+    private static async Task SampleLoadContinuouslyAsync(
+        WindowsPerformanceLoadProvider provider,
+        TimeSpan sampleInterval,
+        TimeSpan sampleWindow,
+        CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            _ = await provider.GetWindowAsync(sampleWindow, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(sampleInterval, cancellationToken).ConfigureAwait(false);
         }
     }
 

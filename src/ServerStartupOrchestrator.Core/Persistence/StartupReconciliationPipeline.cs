@@ -11,7 +11,8 @@ public sealed class StartupReconciliationPipeline(
     BootReconciliationCoordinator bootCoordinator,
     RecoveryStateCoordinator recoveryCoordinator,
     IComponentFactObserver observer,
-    RecoveryAttemptPolicy attemptPolicy)
+    RecoveryAttemptPolicy attemptPolicy,
+    IReadOnlyDictionary<string, IReadOnlyCollection<string>>? requiredDependencies = null)
 {
     private readonly BootReconciliationCoordinator _boot =
         bootCoordinator ?? throw new ArgumentNullException(nameof(bootCoordinator));
@@ -21,6 +22,8 @@ public sealed class StartupReconciliationPipeline(
         observer ?? throw new ArgumentNullException(nameof(observer));
     private readonly RecoveryAttemptPolicy _attemptPolicy =
         attemptPolicy ?? throw new ArgumentNullException(nameof(attemptPolicy));
+    private readonly IReadOnlyDictionary<string, IReadOnlyCollection<string>> _requiredDependencies =
+        requiredDependencies ?? new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
 
     public async Task<StartupGateState> RunAsync(
         SystemBootSnapshot systemBoot,
@@ -150,6 +153,21 @@ public sealed class StartupReconciliationPipeline(
                 unresolved.Add(componentId);
                 diagnostics.Add($"{componentId}: durable reconciliation failed: {exception.Message}");
                 return Gate(true, false, false, boot.RestartKind, unresolved, string.Join(" ", diagnostics));
+            }
+        }
+
+        // An unresolved prerequisite also gates every transitive dependent.
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var (componentId, dependencies) in _requiredDependencies)
+            {
+                if (unresolved.Contains(componentId) || !dependencies.Any(unresolved.Contains))
+                    continue;
+                unresolved.Add(componentId);
+                diagnostics.Add($"{componentId}: blocked by an unresolved required dependency.");
+                changed = true;
             }
         }
 

@@ -224,6 +224,8 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(true, store.Snapshot.Incidents["service"].IsOpen);
         Equal(RecoveryActionResolution.FailedAfterIssue,
             store.Snapshot.Incidents["service"].LastActionResolution);
+        Equal(TimeSpan.FromSeconds(30), clock.Delays[0]);
+        Equal(TimeSpan.FromSeconds(30), clock.Delays[1]);
     }
 
     private static OrchestratorRuntimeLoop Runtime(

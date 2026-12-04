@@ -82,7 +82,8 @@ var tests = new (string Name, Action Run)[]
     ("File state store rejects stale expected generation", FileStoreRejectsStaleGeneration),
     ("File state store rejects corrupt JSON", FileStoreRejectsCorruptJson),
     ("File state store refuses invalid snapshots", FileStoreRejectsInvalidSnapshot),
-    ("Incident identity remains stable across retries and changes after closure", IncidentIdentityLifecycle)
+    ("Incident identity remains stable across retries and changes after closure", IncidentIdentityLifecycle),
+    ("Recovery state coordinator persists each transition before returning", CoordinatorPersistsStartLifecycle)
 };
 
 var failures = new List<string>();
@@ -613,6 +614,42 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void CoordinatorPersistsStartLifecycle()
+{
+    WithTempDirectory(directory =>
+    {
+        var store = new JsonFileRecoveryStateStore(Path.Combine(directory, "recovery-state.json"));
+        var coordinator = new RecoveryStateCoordinator(store);
+        var actionId = Guid.Parse("60000000-0000-0000-0000-000000000001");
+
+        var prepared = coordinator.PrepareStartAsync(
+            "gitea", actionId, RetryPolicy(), Now(), CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+        Equal(1L, prepared.Generation);
+
+        var afterPrepare = coordinator.LoadValidatedAsync(CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+
+        Equal(RecoveryActionPhase.Prepared, afterPrepare!.PendingActions["gitea"].Phase);
+        Equal(0, afterPrepare.Incidents["gitea"].AttemptsIssued);
+
+        var issued = coordinator.MarkStartIssuedAsync(
+            "gitea", actionId, RetryPolicy(), Now().AddSeconds(1), CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+        Equal(1, issued.Incidents["gitea"].AttemptsIssued);
+
+        var completed = coordinator.CompleteIssuedActionAsync(
+            "gitea", actionId, RecoveryAttemptOutcome.Unsuccessful, RetryPolicy(),
+            Now().AddSeconds(2), CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Equal(0, completed.PendingActions.Count);
+
+        var closed = coordinator.CloseAfterHealthyAsync(
+            "gitea", Now().AddSeconds(3), CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Equal(RecoveryIncidentState.Closed, closed.Incidents["gitea"]);
+        Equal(true, RecoveryStateSnapshotValidator.Validate(closed).IsValid);
+    });
 }
 
 static void IncidentIdentityLifecycle()

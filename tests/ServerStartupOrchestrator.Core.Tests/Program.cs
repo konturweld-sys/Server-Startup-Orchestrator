@@ -554,8 +554,8 @@ static void RegistryRejectsMalformedComponentId()
 static void RegistryRejectsInvalidHttpUrl()
 {
     var result = IniConfigurationLoader.Load(ValidIni().Replace(
-        "ProbeSet=service-running,http-health",
-        "ProbeSet=service-running,http-health\nHttpUrl=not-a-url"));
+        "HttpUrl=http://127.0.0.1:3000/api/healthz",
+        "HttpUrl=not-a-url"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("HttpUrl must be an absolute")));
 }

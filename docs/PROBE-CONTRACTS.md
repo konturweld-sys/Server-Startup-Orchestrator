@@ -38,6 +38,10 @@ A result must not be reused for a different component or probe. The result is im
 
 ## 3. Status semantics
 
+The readiness result enum has exactly three values: `Ready`, `NotReady`, and `Indeterminate`. Do not add `Failed` to readiness: it conflates a confirmed negative observation with inability to determine the result. A critical incident or exhausted recovery policy belongs to the component state machine and is represented independently of probe readiness.
+
+SCM service state is a separate observation and should preserve the full state exposed by `ServiceController`, including transitional states such as `StartPending` and `StopPending`, and `Paused` where supported. Do not collapse SCM state into the readiness enum.
+
 ### Ready
 
 Return `Ready` only when the probe's success condition was positively observed within its deadline.

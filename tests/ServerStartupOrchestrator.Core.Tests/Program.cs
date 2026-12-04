@@ -60,7 +60,8 @@ var tests = new (string Name, Action Run)[]
     ("Registry rejects unknown component keys", RegistryRejectsUnknownComponentKey),
     ("Registry rejects empty dependency list entries", RegistryRejectsEmptyDependencyEntry),
     ("Registry rejects numeric enum values", RegistryRejectsNumericEnum),
-    ("Maintenance rejects duplicate component IDs", MaintenanceRejectsDuplicateComponentIds)
+    ("Maintenance rejects duplicate component IDs", MaintenanceRejectsDuplicateComponentIds),
+    ("Application endpoint requires a concrete health endpoint", ApplicationEndpointRequiresEndpoint)
 };
 
 var failures = new List<string>();
@@ -585,6 +586,17 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void ApplicationEndpointRequiresEndpoint()
+{
+    var ini = ValidIni().Replace(
+        "[Component.gitea]\\nEnabled=true\\nKind=WindowsService\\nServiceName=gitea\\nRequiredDependencies=sql-default\\nProbeSet=service-running,http-health\\nHttpUrl=http://127.0.0.1:3000/api/healthz\\nExpectedHttpStatusCode=200\\nActionPolicy=ObserveOnly",
+        "[Component.gitea]\\nEnabled=true\\nKind=ApplicationEndpoint\\nRequiredDependencies=sql-default\\nProbeSet=service-running\\nActionPolicy=ObserveOnly");
+    var result = IniConfigurationLoader.Load(ini);
+
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("ApplicationEndpoint requires HttpUrl")));
 }
 
 static void RegistryRejectsNumericEnum()

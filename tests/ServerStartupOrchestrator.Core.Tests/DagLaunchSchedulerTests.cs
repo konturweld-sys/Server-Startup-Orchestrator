@@ -179,7 +179,7 @@ public static class DagLaunchSchedulerTests
         facts.ToDictionary(f => f.ComponentId, StringComparer.OrdinalIgnoreCase);
 
     private static IReadOnlyList<ServerLoadSnapshot> StableSamples() =>
-        [Sample(10, 0.5, 2), Sample(12, 0.7, 1)];
+        [Sample(10, 0.5, 10), Sample(12, 0.7, 0)];
 
     private static ServerLoadSnapshot Sample(double? cpu, double? disk, int secondsAgo) =>
         new(cpu, disk, Now.AddSeconds(-secondsAgo));

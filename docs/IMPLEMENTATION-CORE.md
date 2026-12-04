@@ -65,8 +65,8 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/RecoveryAttemptPolicy.cs`, `RecoveryIncidentState.cs`, `RecoveryAttemptDecision.cs`, and `RecoveryAttemptEvaluator.cs`
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
-- `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `RecoveryStateCoordinator.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (102 checks)
+- `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `IComponentFactObserver.cs` (declared with component facts), `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (108 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -80,9 +80,9 @@ The dependency validator treats required and optional edges as part of one direc
 
 INI syntax parsing, typed semantic validation, and component-section registry loading are implemented. File I/O, file-change watching, last-known-good snapshot replacement, and atomic configuration reload remain host responsibilities and are not implemented yet.
 
-The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The Windows service identity/ACL provisioning, backup/retention policy, schema migration policy, and SCM integration remain pending.
+The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, Windows service identity/ACL provisioning, backup/retention policy, and SCM adapter integration remain pending.
 
-Recovery accounting is a pure domain layer only. Durable atomic persistence, action reconciliation after a process crash, and service-control execution remain host responsibilities and are not implemented yet.
+Recovery accounting, durable atomic persistence, OS boot reconciliation, and the startup intent-reconciliation pipeline are implemented in Core. Windows observation and service-control execution remain host responsibilities.
 
 These files are committed but have not yet been compiled or test-executed in the user's development environment.
 
@@ -90,7 +90,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 102 current checks;
+- build Core and execute all 108 current checks;
 - extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
 - then create the Windows Worker Service host project.
 

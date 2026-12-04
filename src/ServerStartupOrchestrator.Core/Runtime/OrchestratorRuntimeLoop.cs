@@ -62,7 +62,15 @@ public sealed class OrchestratorRuntimeLoop(
             {
                 observations = await ObserveAllAsync(cancellationToken).ConfigureAwait(false);
 
-                if (gate.UnresolvedComponentIds.Count > 0)
+                if (!gate.IsBootReconciled)
+                {
+                    // A failed/indeterminate initial boot commit is retried until durable
+                    // boot identity is established; successful boot reconciliation is never repeated.
+                    var retryBootSnapshot = await _boot.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+                    gate = await _startup.RunAsync(retryBootSnapshot, cancellationToken).ConfigureAwait(false);
+                    PublishGateEvent(gate);
+                }
+                else if (gate.UnresolvedComponentIds.Count > 0)
                 {
                     gate = await _startup.ReconcileOutstandingAsync(gate, cancellationToken).ConfigureAwait(false);
                     PublishGateEvent(gate);

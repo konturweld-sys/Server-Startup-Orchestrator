@@ -50,3 +50,6 @@ jobs:
 
       - name: Run Worker host smoke test
         run: dotnet run --no-build --configuration Release --project src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj -- --smoke-test
+
+      - name: Run Core assertions on Windows
+        run: dotnet run --no-build --configuration Release --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj

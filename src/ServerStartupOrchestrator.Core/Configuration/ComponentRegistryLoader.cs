@@ -54,6 +54,12 @@ public static class ComponentRegistryLoader
             if (probes.Count == 0)
                 errors.Add($"[{section.Name}] must define at least one ProbeSet identifier.");
 
+            foreach (var probe in probes)
+            {
+                if (!IsLogicalIdentifier(probe))
+                    errors.Add($"[{section.Name}] ProbeSet identifier '{probe}' must use lowercase kebab-case.");
+            }
+
             if (kind == ComponentKind.WindowsService && string.IsNullOrWhiteSpace(serviceName))
                 errors.Add($"[{section.Name}] requires ServiceName for WindowsService.");
 
@@ -77,6 +83,12 @@ public static class ComponentRegistryLoader
                 errors.Add($"[{section.Name}] HttpUrl must be an absolute HTTP or HTTPS URL.");
             }
 
+            if (probes.Contains("http-health", StringComparer.OrdinalIgnoreCase) && httpUrl is null)
+                errors.Add($"[{section.Name}] ProbeSet includes http-health but HttpUrl is missing.");
+
+            if (probes.Contains("http-health", StringComparer.OrdinalIgnoreCase) && !expectedStatus.HasValue)
+                expectedStatus = 200;
+
             var sqlServer = ReadOptionalText(section, "SqlServer");
             var sqlInstance = ReadOptionalText(section, "SqlInstance");
             var sqlDatabase = ReadOptionalText(section, "SqlDatabase");
@@ -84,6 +96,18 @@ public static class ComponentRegistryLoader
                 errors.Add($"[{section.Name}] SqlInstance requires SqlServer.");
             if (sqlDatabase is not null && sqlServer is null)
                 errors.Add($"[{section.Name}] SqlDatabase requires SqlServer.");
+
+            if (probes.Contains("sql-query", StringComparer.OrdinalIgnoreCase) &&
+                (sqlServer is null || sqlDatabase is null))
+            {
+                errors.Add($"[{section.Name}] ProbeSet includes sql-query and requires SqlServer and SqlDatabase.");
+            }
+
+            if (probes.Contains("sql-dynamic-port", StringComparer.OrdinalIgnoreCase) &&
+                (sqlServer is null || sqlInstance is null))
+            {
+                errors.Add($"[{section.Name}] ProbeSet includes sql-dynamic-port and requires SqlServer and SqlInstance.");
+            }
 
             var tcpHost = ReadOptionalText(section, "TcpHost");
             if (tcpPort.HasValue && tcpHost is null)
@@ -190,6 +214,26 @@ public static class ComponentRegistryLoader
             errors.Add($"[{section.Name}] key '{key}' contains duplicate items.");
 
         return items;
+    }
+
+    private static bool IsLogicalIdentifier(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value[0] == '-' || value[^1] == '-')
+            return false;
+
+        var previousWasSeparator = false;
+        foreach (var character in value)
+        {
+            var separator = character == '-';
+            var validCharacter = character is >= 'a' and <= 'z' or >= '0' and <= '9';
+            if (!separator && !validCharacter)
+                return false;
+            if (separator && previousWasSeparator)
+                return false;
+            previousWasSeparator = separator;
+        }
+
+        return true;
     }
 
     private static int? ReadOptionalInteger(

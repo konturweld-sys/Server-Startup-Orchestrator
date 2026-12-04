@@ -14,7 +14,7 @@ public static class ComponentRegistryLoader
         "Enabled", "Kind", "ServiceName", "ProcessName",
         "RequiredDependencies", "OptionalDependencies", "ProbeSet", "ActionPolicy",
         "ServiceStartTimeoutSeconds", "ReadinessTimeoutSeconds",
-        "SqlServer", "SqlInstance", "SqlDatabase", "HttpUrl",
+        "SqlServer", "SqlInstance", "SqlDatabase", "SqlConnectionString", "HttpUrl",
         "ExpectedHttpStatusCode", "TcpHost", "TcpPort", "StableRunningSeconds"
     };
 
@@ -92,6 +92,18 @@ public static class ComponentRegistryLoader
             var sqlServer = ReadOptionalText(section, "SqlServer");
             var sqlInstance = ReadOptionalText(section, "SqlInstance");
             var sqlDatabase = ReadOptionalText(section, "SqlDatabase");
+            var sqlConnectionString = ReadOptionalText(section, "SqlConnectionString");
+            if (sqlConnectionString is not null)
+            {
+                try
+                {
+                    _ = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = sqlConnectionString };
+                }
+                catch (ArgumentException)
+                {
+                    errors.Add($"[{section.Name}] SqlConnectionString is malformed.");
+                }
+            }
             if (sqlInstance is not null && sqlServer is null)
                 errors.Add($"[{section.Name}] SqlInstance requires SqlServer.");
             if (sqlDatabase is not null && sqlServer is null)
@@ -142,7 +154,7 @@ public static class ComponentRegistryLoader
                     expectedStatus,
                     tcpHost,
                     tcpPort,
-                    stableRunning));
+                    stableRunning) { SqlConnectionString = sqlConnectionString });
             }
         }
 

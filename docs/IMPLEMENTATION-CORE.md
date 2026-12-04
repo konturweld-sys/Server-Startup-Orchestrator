@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stages 5.1–5.4 code are implemented. Windows CI run [47337854100](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47337854100) passed the Worker build and smoke tests for Windows adapters, durable Outbox, redaction/quarantine, Telegram acknowledgement after 429 retry, and isolated runtime composition. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding; no production deployment has occurred.
+**Status:** Stage 4 Core and Stages 5.1–5.4 are implemented and CI-verified. GitHub Actions run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) passed Linux Core assertions and Windows Worker build/smoke tests. Stage 5.5 interactive Telegram commands are implemented on branch `stage-5.5-telegram-commands`; its full CI verification is pending. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding; no production deployment has occurred.
 
 ## 1. Project boundaries
 
@@ -66,7 +66,8 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
+- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, OS boot snapshot boundary, and end-of-tick immutable runtime status publication. `Runtime/RuntimeStatusSnapshot.cs` defines the atomic reader/publisher contracts.
+- `Commands/BotCommandRouter.cs` — platform-neutral command contracts/router, authorization and stale-message guards, per-chat rate limiting, HTML-safe responses, and Generation-CAS reboot marker coordinator. Worker transport is in `Notifications/TelegramCommandListener.cs` and shares the existing Telegram client with `TelegramOutboxSender`.
 - `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory channels. Worker persistence/delivery is implemented by `Notifications/FileSystemOutboxStore.cs`, `DurableDiagnosticEventSink.cs`, `WindowsEventLogSink.cs`, `TelegramOutboxSender.cs`, and `Notifications/DiagnosticSecretRedactor.cs`.
 - `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; GitHub Actions run 47321051041 passed 125/125).
 
@@ -87,6 +88,14 @@ The recovery snapshot (schema v2), intent lifecycle, invariant validation, immut
 Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The Core notification channels remain bounded in-memory queues; the Worker consumer commits events to the durable filesystem Outbox before network delivery. Critical events use a non-dropping priority channel in Core and are not evicted by the Outbox soft capacity limit. Windows observation, allowlisted service-control execution, Windows load sampling, readiness probes, NTFS ACL enforcement, DPAPI token unprotection, Windows Event Log reporting, Telegram delivery, and complete Worker runtime composition are implemented. Final service identity provisioning and target-server validation remain operational tasks.
 
 These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
+
+## Stage 5.5 implementation notes
+
+The interactive command path is optional and remains disabled by default. The Worker starts polling only when both Telegram notification delivery and `EnableInteractiveCommands` are enabled. The Core router never depends on Telegram.Bot. Original Telegram message timestamps are preserved for stale-command rejection; ordinary group chat text is ignored.
+
+The status provider publishes a copied immutable snapshot after each watchdog cycle. `/status` reads only that in-memory snapshot. `/incident` reads the validated durable recovery snapshot. The persisted incident schema currently stores the latest reconciliation outcome, not a full historical outcome list, so the command reports only the latest stored outcome.
+
+`/plan-reboot` and `/cancel-reboot` use `IRecoveryStateStore` compare-and-swap with a fresh read/rebuild on Generation conflict. Missing, corrupt, invalid, or inaccessible state fails closed. Neither command invokes SCM. `/reset-critical` is deferred until after Stage 6 validation.
 
 ## 8. Build and verification gate
 

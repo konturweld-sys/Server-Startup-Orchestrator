@@ -22,7 +22,7 @@ public static class OrchestrationStateEvaluator
         // Critical suppresses further automatic actions, but never suppresses
         // observation. External restoration moves the component back through
         // readiness evaluation rather than directly declaring it Healthy.
-        if (currentState == OrchestrationState.Critical && !observation.ExecutionPresent)
+        if ((currentState == OrchestrationState.Critical || observation.CriticalIncidentOpen) && !observation.ExecutionPresent)
             return OrchestrationState.Critical;
 
         if (!observation.ExecutionPresent)

@@ -1,0 +1,195 @@
+using ServerStartupOrchestrator.Core.Domain;
+using ServerStartupOrchestrator.Core.Scheduling;
+
+var tests = new (string Name, Action Run)[]
+{
+    ("Readiness enum has exactly three values", ReadinessEnumHasThreeValues),
+    ("Healthy requires execution, readiness and dependencies", HealthyRequiresAllSignals),
+    ("Unknown readiness never becomes Healthy", UnknownReadinessIsNotHealthy),
+    ("NotReady maps to Degraded", NotReadyMapsToDegraded),
+    ("Unavailable dependency blocks an executing component", DependencyBlocks),
+    ("Critical remains monitored while execution is absent", CriticalPersistsWithoutExecution),
+    ("External restoration from Critical requires readiness evaluation", CriticalCanRecoverThroughProbe),
+    ("Maintenance suppresses normal state projection", MaintenanceWins),
+    ("Insufficient load samples do not allow a start", InsufficientLoadWindowDefers),
+    ("Unknown load does not allow a start", UnknownLoadDefers),
+    ("High load does not allow a start", HighLoadDefers),
+    ("A complete fresh low-load window allows a start", StableLoadAllowsStart),
+    ("Stale load samples are Unknown", StaleLoadIsUnknown),
+    ("Future load timestamps are Unknown", FutureLoadIsUnknown),
+    ("Non-monotonic load samples are Unknown", NonMonotonicLoadIsUnknown)
+};
+
+var failures = new List<string>();
+foreach (var test in tests)
+{
+    try
+    {
+        test.Run();
+        Console.WriteLine($"PASS {test.Name}");
+    }
+    catch (Exception exception)
+    {
+        failures.Add($"{test.Name}: {exception.Message}");
+        Console.WriteLine($"FAIL {test.Name}: {exception.Message}");
+    }
+}
+
+Console.WriteLine($"Executed: {tests.Length}; Passed: {tests.Length - failures.Count}; Failed: {failures.Count}");
+return failures.Count == 0 ? 0 : 1;
+
+static void ReadinessEnumHasThreeValues() =>
+    Equal(3, Enum.GetValues<ReadinessStatus>().Length);
+
+static void HealthyRequiresAllSignals()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Pending,
+        Observation(execution: true, readiness: ReadinessStatus.Ready, dependenciesReady: true));
+    Equal(OrchestrationState.Healthy, result);
+}
+
+static void UnknownReadinessIsNotHealthy()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.ProbingReadiness,
+        Observation(execution: true, readiness: ReadinessStatus.Unknown));
+    Equal(OrchestrationState.ReadinessUnknown, result);
+}
+
+static void NotReadyMapsToDegraded()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.ProbingReadiness,
+        Observation(execution: true, readiness: ReadinessStatus.NotReady));
+    Equal(OrchestrationState.Degraded, result);
+}
+
+static void DependencyBlocks()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Healthy,
+        Observation(execution: true, readiness: ReadinessStatus.Ready, dependenciesReady: false));
+    Equal(OrchestrationState.BlockedByDependency, result);
+}
+
+static void CriticalPersistsWithoutExecution()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Critical,
+        Observation(execution: false, readiness: ReadinessStatus.Unknown));
+    Equal(OrchestrationState.Critical, result);
+}
+
+static void CriticalCanRecoverThroughProbe()
+{
+    var pending = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Critical,
+        Observation(execution: true, readiness: ReadinessStatus.Unknown));
+    Equal(OrchestrationState.ReadinessUnknown, pending);
+
+    var healthy = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Critical,
+        Observation(execution: true, readiness: ReadinessStatus.Ready));
+    Equal(OrchestrationState.Healthy, healthy);
+}
+
+static void MaintenanceWins()
+{
+    var result = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.Critical,
+        Observation(execution: true, readiness: ReadinessStatus.Ready, maintenance: true));
+    Equal(OrchestrationState.MaintenancePaused, result);
+}
+
+static void InsufficientLoadWindowDefers()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 0)],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.InsufficientSamples, decision.Status);
+    Equal(false, decision.AllowsStart);
+}
+
+static void UnknownLoadDefers()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 0), new ServerLoadSnapshot(null, 0.2, Now.AddSeconds(-1))],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.Unknown, decision.Status);
+    Equal(false, decision.AllowsStart);
+}
+
+static void HighLoadDefers()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 0), Sample(70, 0.2, 1)],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.AboveThreshold, decision.Status);
+    Equal(false, decision.AllowsStart);
+}
+
+static void StableLoadAllowsStart()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 0), Sample(25, 0.5, 1)],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.Stable, decision.Status);
+    Equal(true, decision.AllowsStart);
+}
+
+static void StaleLoadIsUnknown()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, -20), Sample(20, 0.2, 1)],
+        requiredSamples: 2,
+        maximumAge: TimeSpan.FromSeconds(5));
+    Equal(LoadGateStatus.Unknown, decision.Status);
+}
+
+static void FutureLoadIsUnknown()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 1), Sample(20, 0.2, 2)],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.Unknown, decision.Status);
+}
+
+static void NonMonotonicLoadIsUnknown()
+{
+    var decision = EvaluateLoad(
+        [Sample(20, 0.2, 2), Sample(20, 0.2, 1)],
+        requiredSamples: 2);
+    Equal(LoadGateStatus.Unknown, decision.Status);
+}
+
+static DateTimeOffset Now => DateTimeOffset.Parse("2026-12-04T12:00:00Z");
+
+static ServerLoadSnapshot Sample(double cpu, double disk, int secondsAgo) =>
+    new(cpu, disk, Now.AddSeconds(-secondsAgo));
+
+static LoadGateDecision EvaluateLoad(
+    IReadOnlyList<ServerLoadSnapshot> samples,
+    int requiredSamples,
+    TimeSpan? maximumAge = null) =>
+    LoadWindowEvaluator.Evaluate(
+        samples,
+        requiredSamples,
+        maxCpuUtilityPercent: 45,
+        maxDiskQueueLength: 2,
+        maximumSampleAge: maximumAge ?? TimeSpan.FromSeconds(10),
+        nowUtc: Now);
+
+static OrchestrationObservation Observation(
+    bool execution,
+    ReadinessStatus readiness,
+    bool dependenciesReady = true,
+    bool maintenance = false,
+    bool actionInProgress = false) =>
+    new(execution, readiness, dependenciesReady, maintenance, actionInProgress);
+
+static void Equal<T>(T expected, T actual)
+{
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        throw new InvalidOperationException($"Expected '{expected}', got '{actual}'.");
+}

@@ -226,7 +226,8 @@ public sealed class OrchestratorRuntimeLoop(
         var storageFailure = effective.SummaryReason.Contains("durable", StringComparison.OrdinalIgnoreCase) ||
             effective.SummaryReason.Contains("storage", StringComparison.OrdinalIgnoreCase) ||
             effective.SummaryReason.Contains("corrupt", StringComparison.OrdinalIgnoreCase) ||
-            effective.SummaryReason.Contains("persistence", StringComparison.OrdinalIgnoreCase);
+            effective.SummaryReason.Contains("persistence", StringComparison.OrdinalIgnoreCase) ||
+            effective.SummaryReason.Contains("not committed", StringComparison.OrdinalIgnoreCase);
         var severity = storageFailure || effective.RestartKind == RestartKind.Indeterminate
             ? OrchestratorEventSeverity.Critical
             : effective.CanExecuteScmCommands ? OrchestratorEventSeverity.Information

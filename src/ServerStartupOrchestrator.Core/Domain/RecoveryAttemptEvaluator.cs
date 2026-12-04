@@ -16,7 +16,7 @@ public static class RecoveryAttemptEvaluator
         ArgumentNullException.ThrowIfNull(policy);
         ValidatePolicy(policy);
 
-        if (!IsConsistent(state, policy))
+        if (!IsConsistent(state, policy, nowUtc))
             return RecoveryAttemptDecision.InvalidState;
 
         if (!state.IsOpen)
@@ -106,7 +106,7 @@ public static class RecoveryAttemptEvaluator
         return RecoveryIncidentState.Closed;
     }
 
-    private static bool IsConsistent(RecoveryIncidentState state, RecoveryAttemptPolicy policy)
+    private static bool IsConsistent(RecoveryIncidentState state, RecoveryAttemptPolicy policy, DateTimeOffset nowUtc)
     {
         if (state.AttemptsIssued < 0)
             return false;
@@ -120,7 +120,7 @@ public static class RecoveryAttemptEvaluator
         }
 
         if (state.StartedAtUtc is { } startedAt &&
-            (startedAt > DateTimeOffset.MaxValue || state.LastAttemptUtc is { } lastAttempt && lastAttempt < startedAt))
+            (startedAt > nowUtc || state.LastAttemptUtc is { } lastAttempt && lastAttempt < startedAt))
         {
             return false;
         }

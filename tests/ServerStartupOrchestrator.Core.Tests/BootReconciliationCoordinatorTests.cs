@@ -15,7 +15,8 @@ internal static class BootReconciliationCoordinatorTests
         ("Storage failure blocks boot commit and SCM gate", StorageFailureBlocks),
         ("Indeterminate evidence does not overwrite baseline", IndeterminateDoesNotWrite),
         ("Pending intents and incidents require reconciliation before SCM", PendingIntentClosesGate),
-        ("Orchestrator-only restart preserves marker and baseline", SameBootPreservesMarker)
+        ("Orchestrator-only restart preserves marker and baseline", SameBootPreservesMarker),
+        ("Schema v1 migrates to v2 without changing generation", V1MigrationPreservesGeneration)
     ];
 
     private static void Bootstrap()
@@ -112,6 +113,36 @@ internal static class BootReconciliationCoordinatorTests
         Check(outcome.RestartKind == RestartKind.OrchestratorRestartOnly, "Same boot was misclassified.");
         Check(store.Snapshot!.ActiveRebootMarker?.MarkerId == marker.MarkerId, "Future reboot marker was consumed.");
         Check(store.Snapshot.BootBaseline == baseline, "Baseline changed during orchestrator-only restart.");
+    }
+
+
+    private static void V1MigrationPreservesGeneration()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sso-migration-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "state.json");
+        try
+        {
+            File.WriteAllText(file,
+                """{"SchemaVersion":1,"Generation":5,"SavedAtUtc":"2026-12-04T11:00:00+00:00","Incidents":{},"PendingActions":{}}""");
+            var store = new JsonFileRecoveryStateStore(file);
+            var loaded = store.LoadStateAsync(default).AsTask().GetAwaiter().GetResult();
+            Check(loaded.Status == StateLoadStatus.Found, "Valid v1 snapshot was not loaded.");
+            Check(loaded.Snapshot!.SchemaVersion == 2, "v1 snapshot was not migrated to v2.");
+            Check(loaded.Snapshot.Generation == 5, "Migration changed snapshot generation.");
+            Check(loaded.Snapshot.BootBaseline is null, "Migration fabricated an OS boot baseline.");
+            var outcome = new BootReconciliationCoordinator(store).ReconcileAsync(Current("boot-A", OldBoot), default)
+                .AsTask().GetAwaiter().GetResult();
+            Check(outcome.RestartKind == RestartKind.BaselineEstablishedAfterMigration,
+                "Migrated state did not receive migration-specific classification.");
+            Check(outcome.AllowScmCommandsAfterReconcile,
+                "Migrated state did not expose SCM gate after required reconciliation.");
+            Check(outcome.CommittedSnapshot!.Generation == 6, "Migration boot baseline was not committed as next generation.");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static SystemBootSnapshot Current(string id, DateTimeOffset bootTime) =>

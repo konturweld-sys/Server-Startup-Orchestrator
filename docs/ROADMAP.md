@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** Stage 5.3 — Core and the Windows service/observation adapter layer are implemented. CI run 47332182713 passed Linux Core assertions and Windows Worker build plus service/probe smoke tests. Durable outbox, full runtime composition, least-privilege service setup, and production validation remain outstanding.
+**Current stage:** Stage 5.4 code is implemented and CI-verified. GitHub Actions run 47337854100 passed Linux Core assertions and Windows Worker build plus the full Worker smoke-test suite (durable Outbox, redaction, quarantine, Telegram 429/retry/acknowledgement, and isolated runtime composition). Stage 6 operational validation is next. No production deployment or service-control action has been performed.
 
 ## Stage 0 — Repository and design baseline
 
@@ -88,17 +88,18 @@
 - [x] Implement reliable Windows boot identity/time provider using `GetTickCount64` cross-checked against the latest `Kernel-General` Event ID 12; missing, inaccessible, stale, or contradictory evidence returns `IsReliable = false`.
 - [x] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode; Start allowlist includes only configured WindowsService + StartIfStopped components.
 - [x] Implement the Windows read-only component fact observer and readiness aggregation adapter with a shared per-component timeout.
-- [ ] Implement the Windows durable recovery-state store adapter with restrictive directory/file ACLs.
-- [ ] Provision the least-privilege service identity and integrate the post-gate scheduler with SCM.
+- [x] Use the Core atomic JSON recovery-state store from Worker and enforce restrictive NTFS ACLs on State, Outbox, Logs, and the secret-bearing INI file.
+- [x] Integrate the post-gate scheduler with the allowlisted Windows SCM executor. Provisioning the final least-privilege service identity remains a deployment prerequisite, not a CI action.
 - [x] Implement read-only Processor Information and PhysicalDisk load sampler with one-second counter warm-up, bounded sample history, disposal/recreation after failures, and Unknown fallback.
 - [x] Implement bounded SQL, process, process-owned TCP port correlation, static TCP, HTTP, and ServiceRunningOnly readiness probes; unsupported probe IDs remain Unknown.
-- [ ] Implement Telegram sink and background notification dispatcher host.
-- [ ] Wire DI, configuration, structured logging, maintenance mode, and Windows Service lifetime.
+- [x] Implement durable filesystem Outbox, Critical-priority handling, corruption quarantine, secret redaction, Windows Event Log sink, and Telegram.Bot background sender with Retry-After and exponential backoff.
+- [x] Wire validated INI loading, DI runtime composition, load sampling, maintenance/dry-run gates, notification consumer/sender lifecycle, and Windows Service lifetime. File logging settings remain configuration metadata; only host logging and Windows Event Log are currently wired.
 
-**Acceptance:** Windows CI run 47332182713 builds Worker with zero warnings/errors and passes `--smoke-test`; checks include read-only EventLog service observation, nonexistent service -> Unknown, ObserveOnly/no-ServiceName Start rejection, ambiguous Start timeout, and local TCP/HTTP/process probes. Core CI also passes. Production deployment remains unauthorized.
+**Acceptance:** Windows CI run [47337854100](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47337854100) builds Worker and passes `--smoke-test`; checks include read-only EventLog service observation, SCM safety gates, ambiguous Start handling, TCP/HTTP/process probes, Outbox FIFO/capacity/quarantine/redaction, Telegram 429 followed by successful acknowledgement, and isolated Worker runtime startup/shutdown. Linux Core assertions also pass. Production deployment remains unauthorized.
 
 ## Stage 6 — Operational validation
 
+- [ ] Confirm and provision the final least-privilege Windows service identity; protect DPAPI token material for that identity.
 - [ ] Run dry-run monitoring on the target server.
 - [ ] Compare reported status against manual checks.
 - [ ] Validate Telegram outage handling.

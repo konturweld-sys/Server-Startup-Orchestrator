@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Runtime;
 using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;
@@ -28,6 +29,7 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
 {
     await WindowsAdapterSelfTests.RunAsync();
     await WindowsServiceAdapterSelfTests.RunAsync();
+    await WindowsOutboxSelfTests.RunAsync(host.Services, host.Services.GetRequiredService<ILoggerFactory>());
     var hostedServices = host.Services.GetServices<IHostedService>();
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");
@@ -47,7 +49,7 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
     if (samples.Count == 0)
         throw new InvalidOperationException("Windows performance provider did not return a sample or Unknown result.");
 
-    Console.WriteLine("Worker host, Windows boot/load adapters, Windows service adapter, and readiness probe smoke tests passed.");
+    Console.WriteLine("Worker host, Windows boot/load adapters, Windows service adapter, readiness probes, durable Outbox, redaction, quarantine, and Telegram acknowledgement smoke tests passed.");
     return;
 }
 

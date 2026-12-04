@@ -3,12 +3,13 @@ using System.Threading.Channels;
 namespace ServerStartupOrchestrator.Core.Notifications;
 
 /// <summary>
-/// Bounded in-memory notification outbox. Producers never await the sink; overflow
-/// drops the oldest queued diagnostic so monitoring remains independent of Telegram.
+/// Bounded in-memory notification queue for ordinary diagnostics plus a separate
+/// priority channel for Critical events. Producers never await the delivery sink.
 /// </summary>
 public sealed class DiagnosticNotificationDispatcher : IAsyncDisposable
 {
     private readonly Channel<OrchestratorEvent> _channel;
+    private readonly Channel<OrchestratorEvent> _criticalChannel;
     private readonly IOrchestratorEventSink _sink;
     private readonly DiagnosticNotificationPolicy _policy;
     private readonly NotificationDeduplicator _deduplicator;
@@ -29,43 +30,91 @@ public sealed class DiagnosticNotificationDispatcher : IAsyncDisposable
             SingleWriter = false,
             AllowSynchronousContinuations = false
         });
+        _criticalChannel = Channel.CreateUnbounded<OrchestratorEvent>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false
+        });
     }
 
-    /// <summary>Returns immediately and never calls or waits for the delivery sink.</summary>
+    /// <summary>Returns immediately. Critical events use a non-dropping priority queue.</summary>
     public bool TryEnqueue(OrchestratorEvent item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return _deduplicator.ShouldDispatch(item) && _channel.Writer.TryWrite(item);
+        if (!_deduplicator.ShouldDispatch(item))
+            return false;
+
+        return item.Severity == OrchestratorEventSeverity.Critical
+            ? _criticalChannel.Writer.TryWrite(item)
+            : _channel.Writer.TryWrite(item);
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        await foreach (var item in _channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        while (true)
         {
-            for (var attempt = 1; attempt <= _policy.DeliveryAttempts; attempt++)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_criticalChannel.Reader.TryRead(out var critical))
             {
-                try
-                {
-                    await _sink.DeliverAsync(item, cancellationToken).ConfigureAwait(false);
+                await DeliverWithRetryAsync(critical, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            if (_channel.Reader.TryRead(out var ordinary))
+            {
+                await DeliverWithRetryAsync(ordinary, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var criticalWait = _criticalChannel.Reader.WaitToReadAsync(cancellationToken).AsTask();
+            var ordinaryWait = _channel.Reader.WaitToReadAsync(cancellationToken).AsTask();
+
+            if (criticalWait.IsCompletedSuccessfully && !criticalWait.Result)
+            {
+                if (ordinaryWait.IsCompletedSuccessfully && !ordinaryWait.Result)
                     break;
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch
-                {
-                    if (attempt == _policy.DeliveryAttempts)
-                        break; // Delivery failure is isolated from the producer/runtime loop.
-                    if (_policy.RetryInterval > TimeSpan.Zero)
-                        await Task.Delay(_policy.RetryInterval, cancellationToken).ConfigureAwait(false);
-                }
+                await ordinaryWait.ConfigureAwait(false);
+                continue;
+            }
+
+            if (ordinaryWait.IsCompletedSuccessfully && !ordinaryWait.Result)
+            {
+                await criticalWait.ConfigureAwait(false);
+                continue;
+            }
+
+            await Task.WhenAny(criticalWait, ordinaryWait).ConfigureAwait(false);
+        }
+    }
+
+    private async Task DeliverWithRetryAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= _policy.DeliveryAttempts; attempt++)
+        {
+            try
+            {
+                await _sink.DeliverAsync(item, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                if (attempt == _policy.DeliveryAttempts)
+                    return; // The configured attempt limit remains observable to Core-only sinks.
+                if (_policy.RetryInterval > TimeSpan.Zero)
+                    await Task.Delay(_policy.RetryInterval, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
     public ValueTask DisposeAsync()
     {
+        _criticalChannel.Writer.TryComplete();
         _channel.Writer.TryComplete();
         return ValueTask.CompletedTask;
     }

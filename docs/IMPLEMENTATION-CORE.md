@@ -1,11 +1,11 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stage 5.1–5.3 are implemented: `ServerStartupOrchestrator.Worker` targets `net10.0-windows`, includes the Windows Service host, boot/load adapters, SCM observer/allowlisted executor, and readiness probes. Windows CI run 47332182713 passed Worker build (0 warnings/0 errors) and service/probe smoke tests. Durable outbox, runtime composition, and deployment remain outstanding.
+**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stages 5.1–5.4 code are implemented. Windows CI run [47337854100](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47337854100) passed the Worker build and smoke tests for Windows adapters, durable Outbox, redaction/quarantine, Telegram acknowledgement after 429 retry, and isolated runtime composition. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding; no production deployment has occurred.
 
 ## 1. Project boundaries
 
 - `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, all/selected maintenance gating, dry-run/action gating, and notification queue/deduplication.
-- `src/ServerStartupOrchestrator.Worker` targets `net10.0-windows`; it owns Windows Service Control Manager, Windows performance counters, Event Log boot evidence, Windows Service lifetime, and Windows-specific probes. It references Core and keeps Windows APIs out of Core. DPAPI, durable outbox, and complete runtime composition remain Stage 5.4 work.
+- `src/ServerStartupOrchestrator.Worker` targets `net10.0-windows`; it owns Windows Service Control Manager, Windows performance counters, Event Log boot evidence, Windows Service lifetime, Windows-specific probes, NTFS ACL enforcement, DPAPI token unprotection, durable filesystem Outbox, Event Log notification sink, Telegram.Bot sender, and full runtime composition. It references Core and keeps Windows APIs out of Core.
 - Probe implementations remain read-only. Service-control operations belong to a separate action interface and are gated by configuration, maintenance, dependency state, load gate, and explicit authorization.
 - Do not add machine-specific service names, ports, process names, connection strings, or dependencies to the Core assembly.
 
@@ -67,7 +67,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
 - `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
-- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.
+- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory channels. Worker persistence/delivery is implemented by `Notifications/FileSystemOutboxStore.cs`, `DurableDiagnosticEventSink.cs`, `WindowsEventLogSink.cs`, `TelegramOutboxSender.cs`, and `Notifications/DiagnosticSecretRedactor.cs`.
 - `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; GitHub Actions run 47321051041 passed 125/125).
 
 - `Domain/ReadinessStatus.cs`
@@ -82,9 +82,9 @@ The dependency validator treats required and optional edges as part of one direc
 
 INI syntax parsing, typed semantic validation, and component-section registry loading are implemented. File I/O, file-change watching, last-known-good snapshot replacement, and atomic configuration reload remain host responsibilities and are not implemented yet.
 
-The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, Windows service identity/ACL provisioning, backup/retention policy, and SCM adapter integration remain pending.
+The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, runtime ACL enforcement, and SCM adapter integration are implemented. Final service identity provisioning, deployment backup/retention policy, and target-server verification remain pending.
 
-Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The notification queue is intentionally in-memory and bounded; delivery is isolated behind `IOrchestratorEventSink`. Windows observation, allowlisted service-control execution, Windows load sampling, and readiness probes are implemented in Worker. Durable notification delivery, sink adapters, DPAPI provisioning, and complete Core runtime composition remain host responsibilities.
+Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The Core notification channels remain bounded in-memory queues; the Worker consumer commits events to the durable filesystem Outbox before network delivery. Critical events use a non-dropping priority channel in Core and are not evicted by the Outbox soft capacity limit. Windows observation, allowlisted service-control execution, Windows load sampling, readiness probes, NTFS ACL enforcement, DPAPI token unprotection, Windows Event Log reporting, Telegram delivery, and complete Worker runtime composition are implemented. Final service identity provisioning and target-server validation remain operational tasks.
 
 These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
 
@@ -93,6 +93,6 @@ These files are committed and were compiled/tested by GitHub Actions with .NET S
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json after workstation verification;
 - retain the 125/125 Core CI acceptance gate;
-- continue Stage 5.4 with durable notification outbox, Telegram/Event Log sinks, configuration loading, and full Worker runtime composition.
+- Stage 5.4 code is complete and CI-verified. Continue with Stage 6 ObserveOnly validation on the target Windows Server 2025 host after the service identity and DPAPI token are provisioned.
 
 No production host changes or service installation are part of this stage.

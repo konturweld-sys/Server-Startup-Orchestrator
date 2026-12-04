@@ -7,5 +7,6 @@ namespace ServerStartupOrchestrator.Core.Persistence;
 public enum RecoveryActionPhase
 {
     Prepared = 0,
-    Issued = 1
+    Issued = 1,
+    ConfirmedRunningAwaitingReadiness = 2
 }

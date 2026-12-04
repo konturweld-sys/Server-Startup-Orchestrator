@@ -39,6 +39,13 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");
 
+    var statusProvider = host.Services.GetRequiredService<IRuntimeStatusProvider>();
+    var statusPublisher = host.Services.GetRequiredService<IRuntimeStatusPublisher>();
+    if (!ReferenceEquals(statusProvider, statusPublisher))
+        throw new InvalidOperationException("Runtime status reader and publisher must share one atomic provider instance.");
+    if (hostedServices.Any(service => service is TelegramCommandListener))
+        throw new InvalidOperationException("Interactive Telegram polling must not start during the network-free smoke test.");
+
     if (typeof(OrchestratorRuntimeLoop).Assembly.GetName().Name != "ServerStartupOrchestrator.Core")
         throw new InvalidOperationException("The platform-neutral Core assembly is not referenced.");
 

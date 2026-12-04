@@ -70,25 +70,15 @@ Each probe has a hard deadline and cancellation boundary. Probe timeout, service
 
 Probes are read-only. Probe definitions are code-controlled identifiers; the INI file must not supply arbitrary executable paths or command strings.
 
-## 7. Recovery state machine
+## 7. Recovery state machine and persistence
 
-Suggested states:
-- Unknown
-- Stopped
-- Starting
-- WaitingForReadiness
-- ReadinessUnknown
-- Ready
-- Degraded
-- BlockedByDependency
-- RecoveryPending
-- Recovering
-- CriticalFailure
-- MaintenancePaused
+The authoritative component states are defined in `docs/STATE-MACHINE.md`. Readiness uses exactly `Ready`, `NotReady`, and `Unknown`; SCM/process state remains a separate observation dimension.
 
-State transitions must be explicit and logged. Recovery attempts and cooldowns must survive a controller process restart to prevent retry storms.
+Recovery attempt counts and action intents must survive controller restarts. Core defines a versioned immutable `RecoveryStateSnapshot`, invariant validation, pure transitions, a compare-and-swap `IRecoveryStateStore` contract, and `RecoveryActionReconciler`.
 
-A service reporting Running while required application readiness is not confirmed must not be treated as Ready. Indeterminate observations remain diagnostically uncertain and trigger bounded rechecks; they must not be silently reclassified as application failure. A service intentionally stopped during maintenance must not be restarted.
+Before invoking SCM, persist a `Prepared` intent. Only after SCM confirms the request was issued, persist `Issued` and increment the attempt count. On restart, never replay a pending action blindly. A Prepared intent with a stopped service is ambiguous and requires manual review; an Issued intent is reconciled against fresh SCM/readiness observations. The detailed protocol is in `docs/RECOVERY-STATE-PERSISTENCE.md`.
+
+The durable Windows file-store adapter, atomic replacement, ACLs, and service-control integration remain host implementation tasks. A missing, corrupt, or unsupported snapshot must never be silently replaced with empty state to enable actions.
 
 ## 8. Telegram delivery
 

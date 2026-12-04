@@ -89,6 +89,39 @@ public static class RecoveryStateSnapshotValidator
             }
         }
 
+        if (snapshot.BootBaseline is { } baseline)
+        {
+            if (string.IsNullOrWhiteSpace(baseline.LastKnownBootId) ||
+                baseline.LastKnownBootTimeUtc.Offset != TimeSpan.Zero ||
+                baseline.RecordedAtUtc.Offset != TimeSpan.Zero ||
+                baseline.LastKnownBootTimeUtc > baseline.RecordedAtUtc ||
+                baseline.RecordedAtUtc > snapshot.SavedAtUtc ||
+                baseline.Generation < 0 ||
+                baseline.Generation > snapshot.Generation)
+                errors.Add("Boot baseline contains invalid or inconsistent values.");
+        }
+
+        if (snapshot.ActiveRebootMarker is { } marker)
+        {
+            if (marker.MarkerId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(marker.ExpectedPreviousBootId) ||
+                marker.CreatedAtUtc.Offset != TimeSpan.Zero ||
+                marker.ExpiresAtUtc.Offset != TimeSpan.Zero ||
+                marker.ExpiresAtUtc <= marker.CreatedAtUtc ||
+                marker.CreatedAtUtc > snapshot.SavedAtUtc ||
+                snapshot.BootBaseline is not null &&
+                    !string.Equals(marker.ExpectedPreviousBootId.Trim(),
+                        snapshot.BootBaseline.LastKnownBootId.Trim(), StringComparison.OrdinalIgnoreCase))
+                errors.Add("Planned reboot marker contains invalid or inconsistent values.");
+        }
+
+        if (snapshot.LastBootSession is { } bootSession &&
+            (bootSession.RecordedAtUtc.Offset != TimeSpan.Zero ||
+             bootSession.RecordedAtUtc > snapshot.SavedAtUtc ||
+             string.IsNullOrWhiteSpace(bootSession.DiagnosticReason) ||
+             !Enum.IsDefined(bootSession.RestartKind)))
+            errors.Add("Last boot session contains invalid or inconsistent values.");
+
         var actionIds = new HashSet<Guid>();
         foreach (var (componentId, intent) in snapshot.PendingActions)
         {

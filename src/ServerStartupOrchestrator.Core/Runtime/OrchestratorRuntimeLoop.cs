@@ -121,8 +121,19 @@ public sealed class OrchestratorRuntimeLoop(
 
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
             var elapsed = _clock.GetElapsedTime(cycleStarted);
-            var remainderTicks = elapsed.Ticks % interval.Ticks;
-            var remaining = remainderTicks == 0 ? TimeSpan.Zero : TimeSpan.FromTicks(interval.Ticks - remainderTicks);
+            TimeSpan remaining;
+            if (elapsed < interval)
+            {
+                remaining = interval - elapsed;
+            }
+            else
+            {
+                var remainderTicks = elapsed.Ticks % interval.Ticks;
+                remaining = remainderTicks == 0
+                    ? TimeSpan.Zero
+                    : TimeSpan.FromTicks(interval.Ticks - remainderTicks);
+            }
+
             if (remaining > TimeSpan.Zero)
                 await _clock.DelayAsync(remaining, cancellationToken).ConfigureAwait(false);
         }

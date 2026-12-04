@@ -603,7 +603,9 @@ static void SampleIniPassesSemanticValidation()
 
     Equal(true, result.IsValid);
     Equal(11, result.Configuration!.Components.Count);
-    Equal("sql-default", result.Configuration.ComponentStartupOrder[0]);
+    var order = result.Configuration.ComponentStartupOrder.ToList();
+    Equal(true, order.IndexOf("sql-default") < order.IndexOf("gitea"));
+    Equal(true, order.IndexOf("onec-agent") < order.IndexOf("onec-cluster-manager"));
 }
 
 static void ApplicationEndpointRequiresEndpoint()

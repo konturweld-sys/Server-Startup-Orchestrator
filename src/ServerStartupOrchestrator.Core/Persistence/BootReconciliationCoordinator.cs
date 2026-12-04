@@ -110,7 +110,7 @@ public sealed class BootReconciliationCoordinator(
         // Bootstrap permits observation only. Existing state, including migrated
         // v1 state, requires intent/incident reconciliation before SCM commands.
         var allowScmAfterReconcile = !isInitialStore &&
-            classification.AllowAutomaticRecoveryActions;
+            (isBaselineMigration || classification.AllowAutomaticRecoveryActions);
 
         return new BootReconciliationOutcome(
             IsBootStateCommitted: true,

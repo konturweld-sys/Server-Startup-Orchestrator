@@ -66,7 +66,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `RecoveryStateCoordinator.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (100 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (102 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -90,7 +90,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 100 current checks;
+- build Core and execute all 102 current checks;
 - extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
 - then create the Windows Worker Service host project.
 

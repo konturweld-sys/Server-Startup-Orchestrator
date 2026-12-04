@@ -177,9 +177,7 @@ public sealed class DagLaunchScheduler(
 
             var samples = await _loadProvider.GetWindowAsync(_loadPolicy.Window, cancellationToken)
                 .ConfigureAwait(false);
-            var loadDecision = LoadWindowEvaluator.Evaluate(
-                samples, _loadPolicy.RequiredSamples, _loadPolicy.CpuThresholdPercent,
-                _loadPolicy.DiskQueueThreshold, _loadPolicy.MaximumSampleAge, context.NowUtc);
+            var loadDecision = LoadStabilityGate.Evaluate(samples, _loadPolicy, context.NowUtc);
 
             if (!loadDecision.AllowsStart)
             {

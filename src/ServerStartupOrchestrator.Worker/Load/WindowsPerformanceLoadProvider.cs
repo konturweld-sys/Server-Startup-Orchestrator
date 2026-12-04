@@ -82,9 +82,7 @@ public sealed class WindowsPerformanceLoadProvider : IServerLoadProvider, IDispo
             {
                 throw;
             }
-            catch (Exception exception) when (exception is InvalidOperationException or
-                UnauthorizedAccessException or System.ComponentModel.Win32Exception or
-                IOException or ArgumentException)
+            catch (Exception)
             {
                 ResetReader();
                 AddUnknown(now);

@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** 1 — safe application skeleton. The platform-neutral Core domain now includes readiness and load-window evaluation, state projection, dependency-graph validation, recovery-attempt accounting, strict INI syntax parsing, typed semantic configuration validation, component registry loading, and atomic JSON recovery-state persistence/reconciliation through a durable state coordinator. A dependency-free assertion runner and .NET 10 GitHub Actions build/test workflow are committed. Windows adapters and the Worker Service host are not yet implemented. GitHub Actions built Core and passed all 86 checks using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration. Development-workstation verification remains pending.
+**Stage:** 1 — safe application skeleton. The platform-neutral Core domain now includes readiness and load-window evaluation, state projection, dependency-graph validation, recovery-attempt accounting, strict INI syntax parsing, typed semantic configuration validation, component registry loading, and atomic JSON recovery-state persistence/reconciliation through a durable state coordinator. A dependency-free assertion runner and .NET 10 GitHub Actions build/test workflow are committed. Windows adapters and the Worker Service host are not yet implemented. GitHub Actions built Core and passed all 91 checks using .NET SDK 10.0.404, including coordinator write-ahead/restart tests and deterministic OS restart classification. Boot baseline and one-time marker persistence remain pending. Development-workstation verification remains pending.
 
 The platform-neutral Core project is located at `src/ServerStartupOrchestrator.Core`. The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -12,7 +12,7 @@ The platform-neutral Core project is located at `src/ServerStartupOrchestrator.C
 
 - `docs/IMPLEMENTATION-CORE.md` — implementation boundaries and build gates.
 - `src/ServerStartupOrchestrator.Core` — domain, readiness-probe contracts, load-window/state evaluators, dependency-graph validation, recovery-attempt accounting, typed INI validation, component registry loading, and recovery-state/restart-reconciliation contracts and an atomic JSON file store.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (86 checks; CI passed, local workstation verification pending).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (91 checks; CI passed, local workstation verification pending).
 - `.github/workflows/core-ci.yml` — .NET 10 CI build and assertion runner.
 
 ## Approved operating principles

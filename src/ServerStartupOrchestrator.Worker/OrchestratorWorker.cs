@@ -29,7 +29,9 @@ public sealed class OrchestratorWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var configurationPath = configurationPathOverride is null\n            ? ResolveConfigurationPath(Environment.GetCommandLineArgs())\n            : Path.GetFullPath(configurationPathOverride);
+        var configurationPath = configurationPathOverride is null
+            ? ResolveConfigurationPath(Environment.GetCommandLineArgs())
+            : Path.GetFullPath(configurationPathOverride);
         var configurationDirectory = Path.GetDirectoryName(configurationPath)
             ?? throw new InvalidOperationException("Configuration path must include a directory.");
         WindowsEventLogSink? eventLog = null;
@@ -68,10 +70,6 @@ public sealed class OrchestratorWorker(
         {
             logger.LogInformation("Server Startup Orchestrator shutdown was requested.");
         }
-        finally
-        {
-            eventLog?.TryWriteLifecycle("Server Startup Orchestrator stopped.", EventLogEntryType.Information);
-        }
         catch (Exception exception)
         {
             Environment.ExitCode = 1;
@@ -79,6 +77,10 @@ public sealed class OrchestratorWorker(
                 exception.GetType().Name);
             TryWriteStartupFailure(exception);
             throw;
+        }
+        finally
+        {
+            eventLog?.TryWriteLifecycle("Server Startup Orchestrator stopped.", EventLogEntryType.Information);
         }
     }
 

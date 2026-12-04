@@ -12,7 +12,7 @@ The platform-neutral Core project is located at `src/ServerStartupOrchestrator.C
 
 - `docs/IMPLEMENTATION-CORE.md` — implementation boundaries and build gates.
 - `src/ServerStartupOrchestrator.Core` — domain, readiness-probe contracts, load-window/state evaluators, dependency-graph validation, recovery-attempt accounting, typed INI validation, and component registry loading.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (63 assertions; CI run in progress, local workstation verification pending).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (58 assertions; CI rerun pending, local workstation verification pending).
 - `.github/workflows/core-ci.yml` — .NET 10 CI build and assertion runner.
 
 ## Approved operating principles

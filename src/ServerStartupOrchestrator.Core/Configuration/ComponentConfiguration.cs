@@ -27,6 +27,8 @@ public sealed record ComponentConfiguration(
     int? TcpPort,
     int? StableRunningSeconds)
 {
+    public string? SqlConnectionString { get; init; }
+
     public ComponentDependencyDefinition ToDependencyDefinition() =>
         new(Id, RequiredDependencies, OptionalDependencies);
 }

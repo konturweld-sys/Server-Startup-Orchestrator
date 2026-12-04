@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and OS boot-state reconciliation are committed. Latest CI verification is pending. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and OS boot-state reconciliation are committed. GitHub Actions passes all 110 Core checks on .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 78 dependency-free automated checks are committed. The 78-check Core build passed in GitHub Actions with .NET SDK 10.0.404; the latest incident-ID serialization assertions also passed in CI. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 79 dependency-free automated checks are committed. The 78-check persistence baseline passed in GitHub Actions with .NET SDK 10.0.404; the coordinator integration check is awaiting CI. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 

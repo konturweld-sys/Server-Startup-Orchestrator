@@ -224,7 +224,8 @@ public static class BotCommandRouterTests
     {
         public RecoveryStateSnapshot? Snapshot { get; private set; } = initial;
         public int SaveCount { get; private set; }
-        public int LoadCount { get; private set; }\n        public bool ConflictNextSave { get; set; }
+        public int LoadCount { get; private set; }
+        public bool ConflictNextSave { get; set; }
 
         public ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken)
         {

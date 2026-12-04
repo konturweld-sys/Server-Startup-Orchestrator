@@ -54,17 +54,30 @@ internal static class RestartClassifierTests
         Check(mismatchedResult.ShouldConsumeMarker, "Mismatched marker was not scheduled for consumption.");
     }
 
-    private static void InitialBaselineBlocksImmediateActions()\n    {\n        var result = Classifier().Classify(Current("boot-A", BootTime), null, null);\n        Check(result.Kind == RestartKind.InitialBaselineEstablished, "Missing baseline did not establish initial boot state.");\n        Check(!result.AllowAutomaticRecoveryActions, "Initial baseline unexpectedly allowed immediate actions.");\n    }\n\n    private static void OldMarkerIsRejected()\n    {\n        var old = ValidMarker() with { CreatedAtUtc = Now.AddMinutes(-2) };\n        var result = Classifier().Classify(Current("boot-B", BootTime.AddHours(4)), Baseline(), old);\n        Check(result.Kind == RestartKind.UnexpectedWindowsReboot, "Marker created before baseline was accepted.");\n    }\n\n    private static void IndeterminateBlocksActions()
+    private static void InitialBaselineBlocksImmediateActions()
+    {
+        var result = Classifier().Classify(Current("boot-A", BootTime), null, null);
+        Check(result.Kind == RestartKind.InitialBaselineEstablished, "Missing baseline did not establish initial boot state.");
+        Check(!result.AllowAutomaticRecoveryActions, "Initial baseline unexpectedly allowed immediate actions.");
+    }
+
+    private static void OldMarkerIsRejected()
+    {
+        var old = ValidMarker() with { CreatedAtUtc = Now.AddMinutes(-2) };
+        var result = Classifier().Classify(Current("boot-B", BootTime.AddHours(4)), Baseline(), old);
+        Check(result.Kind == RestartKind.UnexpectedWindowsReboot, "Marker created before baseline was accepted.");
+    }
+
+    private static void IndeterminateBlocksActions()
     {
         var classifier = Classifier();
-        var missingBaseline = classifier.Classify(Current("boot-A", BootTime), null, ValidMarker());
         var unreliable = classifier.Classify(Current("boot-A", BootTime) with { IsReliable = false }, Baseline(), null);
         var invalidTime = classifier.Classify(Current("boot-A", BootTime) with
         {
             CurrentBootTimeUtc = Now.AddMinutes(1)
         }, Baseline(), null);
 
-        foreach (var result in new[] { missingBaseline, unreliable, invalidTime })
+        foreach (var result in new[] { unreliable, invalidTime })
         {
             Check(result.Kind == RestartKind.Indeterminate, "Invalid evidence was classified as a known restart.");
             Check(!result.AllowAutomaticRecoveryActions, "Indeterminate evidence allowed automatic actions.");

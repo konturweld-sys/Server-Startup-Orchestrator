@@ -31,8 +31,17 @@ public sealed record ScheduledComponentResult(
     string Reason,
     string? BlockingDependencyId = null);
 
+public sealed record SchedulingDiagnosticEvent(
+    string ComponentId,
+    string EventCode,
+    string Reason);
+
 public sealed record SchedulingCycleResult(
     IReadOnlyDictionary<string, ScheduledComponentResult> Components,
     string? StartedComponentId,
     LoadGateDecision? LoadDecision,
-    bool ScmCommandsAllowed);
+    bool ScmCommandsAllowed)
+{
+    /// <summary>Host-consumable diagnostics for notification and structured logging pipelines.</summary>
+    public IReadOnlyList<SchedulingDiagnosticEvent> Diagnostics { get; init; } = [];
+}

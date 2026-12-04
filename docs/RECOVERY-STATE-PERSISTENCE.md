@@ -23,7 +23,7 @@ The snapshot contains:
 - `SchemaVersion` — currently 1; unknown versions fail closed;
 - `Generation` — monotonically increasing commit number;
 - `SavedAtUtc` — UTC timestamp of the last committed transition;
-- `Incidents` — case-insensitive component ID to incident state;
+- `Incidents` — case-insensitive component ID to incident state, including a stable unique `IncidentId` and UTC `StartedAtUtc` preserved across retries;
 - `PendingActions` — case-insensitive component ID to one pending action intent.
 
 A non-empty snapshot must have a positive generation. Timestamps must be UTC and cannot move backwards. An in-progress incident must have exactly one matching `Issued` action intent. A `Prepared` intent must not have a counted attempt in progress. An `Issued` intent must have one.

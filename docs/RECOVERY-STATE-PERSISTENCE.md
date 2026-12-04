@@ -1,6 +1,6 @@
 # Recovery State Persistence and Restart Reconciliation
 
-**Status:** Core persistence contract implemented; Windows durable file-store adapter remains pending. No production state file is created or modified by this stage.
+**Status:** Core persistence contract and platform-neutral atomic JSON file store implemented; Windows ACL provisioning and SCM integration remain pending. No production state file is created or modified by this stage.
 
 ## 1. Goals
 

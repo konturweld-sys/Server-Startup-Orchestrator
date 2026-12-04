@@ -85,7 +85,19 @@ Persist at least:
 - Critical acknowledgement/reset metadata;
 - notification delivery status and retry metadata.
 
-State updates must be atomic or recoverable after interrupted writes. Corrupt or incompatible state fails safely: automated actions remain disabled until valid state is reconstructed by read-only observation. Never persist decrypted credentials.
+The Core persistence and restart-reconciliation contract is documented in `docs/RECOVERY-STATE-PERSISTENCE.md`.
+
+The durable start protocol is:
+1. Persist a `Prepared` action intent before calling SCM. This does not increment the attempt count.
+2. Call SCM once. Only after the adapter confirms that the request was accepted, persist `Issued` and increment the attempt count.
+3. Persist completion and remove the pending intent after the bounded SCM/readiness outcome.
+4. If a fresh watchdog observation confirms Healthy, close the incident and clear any pending intent.
+
+The versioned snapshot carries a monotonically increasing generation and UTC save time. The state-store contract uses expected-generation compare-and-swap. The Windows adapter must validate the whole snapshot and atomically replace/flush the durable file before returning success.
+
+After a restart, a `Prepared` intent with a stopped service is ambiguous: the SCM request may have been accepted immediately before the controller crashed. The controller must not replay it automatically; it requires manual review. A `Prepared` or `Issued` intent with a running service continues readiness observation. An `Issued` intent with a stopped service completes as an unsuccessful counted attempt. Fresh Healthy plus ready dependencies closes the incident.
+
+Corrupt, truncated, or incompatible state fails safely: automated actions remain disabled; do not silently reset to an empty snapshot. Never persist decrypted credentials.
 
 An incident remains open until the component returns to Healthy. Critical notifications are sent once per incident, not every polling cycle. Recovery closes the incident; a later failure creates a new incident.
 

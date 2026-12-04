@@ -82,7 +82,8 @@ public static class DagLaunchSchedulerTests
         foreach (var samples in new[]
         {
             (IReadOnlyList<ServerLoadSnapshot>)[Sample(null, 0, 2), Sample(10, 0, 1)],
-            (IReadOnlyList<ServerLoadSnapshot>)[Sample(10, 0, 2), Sample(95, 0, 1)]
+            (IReadOnlyList<ServerLoadSnapshot>)[Sample(10, 0, 2), Sample(95, 0, 1)],
+            (IReadOnlyList<ServerLoadSnapshot>)[Sample(10, 0, 2), Sample(12, 0, 1)]
         })
         {
             var run = Run([Component("service")],

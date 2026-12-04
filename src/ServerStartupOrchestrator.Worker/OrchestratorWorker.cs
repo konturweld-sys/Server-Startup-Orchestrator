@@ -164,6 +164,8 @@ public sealed class OrchestratorWorker(
         };
 
         TelegramOutboxSender? telegramSender = null;
+        TelegramCommandListener? commandListener = null;
+        ITelegramBotClient? telegramClient = null;
         try
         {
             if (configuration.Telegram.Enabled)
@@ -174,7 +176,7 @@ public sealed class OrchestratorWorker(
                     RetryThreshold = 0,
                     RetryCount = 1
                 };
-                var telegramClient = new TelegramBotClient(telegramOptions, telegramHttp);
+                telegramClient = new TelegramBotClient(telegramOptions, telegramHttp);
                 telegramSender = new TelegramOutboxSender(
                     outbox,
                     telegramClient,
@@ -182,6 +184,33 @@ public sealed class OrchestratorWorker(
                     TimeSpan.FromSeconds(configuration.Telegram.RequestTimeoutSeconds),
                     loggerFactory.CreateLogger<TelegramOutboxSender>());
                 await telegramSender.StartAsync(stoppingToken).ConfigureAwait(false);
+
+                if (configuration.Telegram.EnableInteractiveCommands)
+                {
+                    if (!long.TryParse(configuration.Telegram.AdminChatId, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var adminChatId) || adminChatId == 0)
+                        throw new InvalidDataException("[Telegram] AdminChatId must be a non-zero numeric chat identifier.");
+
+                    var statusProvider = services.GetRequiredService<IRuntimeStatusProvider>();
+                    var router = new BotCommandRouter(
+                        new BotCommandRouterOptions(
+                            adminChatId,
+                            configuration.Telegram.AllowedUserIds,
+                            configuration.Telegram.CommandRateLimitSeconds,
+                            configuration.Telegram.MaxCommandAgeSeconds,
+                            configuration.Telegram.MaxRebootMarkerMinutes),
+                        statusProvider,
+                        stateStore,
+                        new RebootMarkerCoordinator(stateStore),
+                        DateTimeOffset.UtcNow);
+                    commandListener = new TelegramCommandListener(
+                        telegramClient,
+                        router,
+                        adminChatId,
+                        TimeSpan.FromSeconds(10),
+                        loggerFactory.CreateLogger<TelegramCommandListener>());
+                    await commandListener.StartAsync(stoppingToken).ConfigureAwait(false);
+                }
             }
 
             var runtime = new OrchestratorRuntimeLoop(
@@ -191,7 +220,9 @@ public sealed class OrchestratorWorker(
                 observerAndExecutor,
                 recovery,
                 scheduler,
-                dispatcher);
+                dispatcher,
+                statusPublisher: services.GetRequiredService<IRuntimeStatusPublisher>(),
+                statusLoadProvider: loadProvider);
 
             using var samplerCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             var samplerTask = SampleLoadContinuouslyAsync(
@@ -212,6 +243,14 @@ public sealed class OrchestratorWorker(
         }
         finally
         {
+            if (commandListener is not null)
+            {
+                using var listenerStop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await commandListener.StopAsync(listenerStop.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                finally { commandListener.Dispose(); }
+            }
+
             if (telegramSender is not null)
             {
                 using var senderStop = new CancellationTokenSource(TimeSpan.FromSeconds(3));

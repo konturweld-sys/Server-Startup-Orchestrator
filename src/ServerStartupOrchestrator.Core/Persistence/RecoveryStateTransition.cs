@@ -166,7 +166,8 @@ public static class RecoveryStateTransition
         EnsureNotBeforeSnapshot(snapshot, reconciledAtUtc);
         if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
             intent.ActionId != actionId ||
-            intent.Phase != RecoveryActionPhase.Prepared)
+            (intent.Phase != RecoveryActionPhase.Prepared &&
+             !(intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is null)))
             throw new InvalidOperationException("The matching Prepared action intent was not found.");
         if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || !incident.IsOpen)
             throw new InvalidOperationException("The matching open incident was not found.");

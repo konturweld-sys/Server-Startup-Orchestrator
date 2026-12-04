@@ -24,7 +24,7 @@ Every execution returns exactly one result with the following logical fields:
 |---|---|---|
 | `ProbeId` | Yes | Stable identifier from the code-defined probe catalog |
 | `ComponentId` | Yes | Component being evaluated |
-| `Status` | Yes | `Ready`, `NotReady`, or `Indeterminate` |
+| `Status` | Yes | `Ready`, `NotReady`, or `Unknown` |
 | `ObservedAtUtc` | Yes | UTC time at which the observation was completed |
 | `Duration` | Yes | Monotonic elapsed duration |
 | `FailureKind` | Conditional | Normalized reason when the result is not Ready |
@@ -38,7 +38,7 @@ A result must not be reused for a different component or probe. The result is im
 
 ## 3. Status semantics
 
-The readiness result enum has exactly three values: `Ready`, `NotReady`, and `Indeterminate`. Do not add `Failed` to readiness: it conflates a confirmed negative observation with inability to determine the result. A critical incident or exhausted recovery policy belongs to the component state machine and is represented independently of probe readiness.
+The readiness result enum has exactly three values: `Unknown`, `NotReady`, and `Ready`. Unknown means that the probe could not establish either success or a definitive negative result. Do not add `Failed` to readiness: a critical incident or exhausted action policy belongs to OrchestrationState, not readiness.
 
 SCM service state is a separate observation and should preserve the full state exposed by `ServiceController`, including transitional states such as `StartPending` and `StopPending`, and `Paused` where supported. Do not collapse SCM state into the readiness enum.
 
@@ -66,9 +66,9 @@ Examples:
 
 NotReady is an observation, not permission to recover. Action eligibility is decided separately by the state machine, dependencies, maintenance gate, action policy, and global safety gates.
 
-### Indeterminate
+### Unknown
 
-Return `Indeterminate` when the probe could not establish either success or a definitive negative result.
+Return `Unknown` when the probe could not establish either success or a definitive negative result.
 
 Examples:
 - Probe deadline expired.
@@ -78,7 +78,7 @@ Examples:
 - The response is malformed, unexpected, or unsupported.
 - The probe implementation itself failed.
 
-Indeterminate must never be silently converted to Ready or to a definitive application failure. It should normally cause a bounded recheck and an operational diagnostic. It must not by itself authorize a start/recovery action.
+Unknown must never be silently converted to Ready or to a definitive application failure. It should normally cause a bounded recheck and an operational diagnostic. It must not by itself authorize a start/recovery action.
 
 ## 4. Normalized failure kinds
 
@@ -122,20 +122,20 @@ Each component declares a code-defined set of probes and whether each is require
 Aggregation rules:
 
 1. If any required probe is `NotReady`, aggregate readiness is `NotReady`.
-2. Otherwise, if any required probe is `Indeterminate` or has no current result, aggregate readiness is `Indeterminate`.
+2. Otherwise, if any required probe is `Unknown` or has no current result, aggregate readiness is `Unknown`.
 3. Aggregate readiness is `Ready` only when every required probe is `Ready`.
 4. Informational probes are reported but do not change aggregate readiness.
-5. A missing required probe definition or invalid probe configuration makes the component's readiness `Indeterminate` and blocks automated actions.
+5. A missing required probe definition or invalid probe configuration makes the component's readiness `Unknown` and blocks automated actions.
 6. A required dependency that is not Ready blocks the dependent component separately; it must not be misreported as a failed local probe.
 
-When both NotReady and Indeterminate required results exist, aggregate status is NotReady, while all individual results remain visible. This preserves the known negative evidence without hiding diagnostic uncertainty.
+When both NotReady and Unknown required results exist, aggregate status is NotReady, while all individual results remain visible. This preserves the known negative evidence without hiding diagnostic uncertainty.
 
 ## 7. Freshness and scheduling
 
 A result is valid only for the probe execution that produced it. The scheduler may display the latest result, but must track its age.
 
 - Each probe definition specifies its own maximum result age, or inherits a validated category default.
-- An expired result becomes stale and is treated as Indeterminate for current readiness decisions.
+- An expired result becomes stale and is treated as Unknown for current readiness decisions.
 - Do not use stale Ready results to authorize a start action or to mark a component Ready.
 - The 30-second monitoring interval is the normal scheduling cadence, not a guarantee that every probe starts exactly every 30 seconds.
 - A probe still running from the previous cycle must not be duplicated.
@@ -153,19 +153,19 @@ The probe aggregate informs, but does not replace, the component state machine:
 | SCM is Running, required readiness is not yet confirmed, and readiness deadline remains | `WaitingForReadiness` |
 | All required probes are Ready and dependencies are Ready | `Ready` |
 | Required probe is NotReady after the readiness evaluation window | `Degraded` |
-| Required probe is Indeterminate before the readiness deadline | `WaitingForReadiness`; recheck and report diagnostic uncertainty |
-| Required probe remains Indeterminate after the readiness deadline | `ReadinessUnknown`; continue bounded observation and report uncertainty, without treating it as a confirmed application failure or authorizing recovery |
+| Required probe is Unknown before the readiness deadline | `WaitingForReadiness`; recheck and report diagnostic uncertainty |
+| Required probe remains Unknown after the readiness deadline | `ReadinessUnknown`; continue bounded observation and report uncertainty, without treating it as a confirmed application failure or authorizing recovery |
 | Required dependency is not Ready | `BlockedByDependency` |
 
 The exact transition timing is governed by `docs/STATE-MACHINE.md`. A transient NotReady result during a component's startup grace period must not immediately trigger recovery. A probe timeout must not reset the service-start or application-readiness clocks.
 
-## 9. Probe interface boundary
+## 9. Probe types and interface boundary
 
-The implementation should expose a small asynchronous abstraction equivalent to:
+The implementation should expose a small asynchronous IReadinessProbe abstraction equivalent to:
 
 - Input: immutable probe context containing component ID, probe ID, endpoint/configuration references, deadline, and cancellation token.
 - Output: one immutable ProbeResult.
-- Probe implementations: SCM state, process observation, TCP connect, SQL query, RabbitMQ diagnostic, HTTP health, and later vendor-specific probes.
+- Probe implementations: ServiceOnlyStable, ProcessExists, TcpPort, SqlQuery, RabbitMQ diagnostic, HTTP health, and later vendor-specific probes.
 - Probe catalog: maps stable probe IDs to implementations and validated settings. Configuration selects known IDs; it does not define executable code or arbitrary commands.
 
 Probe implementations must not own recovery policy, dependency decisions, Telegram delivery, or persistent incident counters. Those concerns belong to the controller/state-machine layers.
@@ -181,7 +181,38 @@ Probe implementations must not own recovery policy, dependency decisions, Telegr
 - SQL probes must use a read-only minimal query and must not require sysadmin privileges.
 - A diagnostic command must use a fixed executable and fixed argument list defined by the implementation, not shell concatenation.
 
-## 11. Acceptance criteria
+## 11. Probe-specific contracts
+
+### SqlQueryProbe
+
+- Use Microsoft.Data.SqlClient with Windows Integrated Security under the orchestrator service identity unless a separately approved credential reference is configured.
+- Do not store a raw arbitrary connection string or password in the INI. Configure server/instance, database, protocol/discovery mode, and timeout as structured validated fields; build the connection string in code.
+- For a named SQL instance using a dynamic TCP port, instance discovery may rely on SQL Server Browser (UDP 1434). This is not guaranteed merely by writing Server=host\\instance: verify Browser availability, firewall/UDP reachability, and SqlClient protocol behavior on the target host. If discovery is unavailable, return Unknown; do not guess a port.
+- Execute a bounded read-only SELECT 1 to establish engine/query readiness. If a specific application database must be ready, separately query sys.databases for its configured database name and require state_desc=ONLINE. SELECT 1 against master alone does not prove another database is ONLINE.
+- Use a least-privilege identity. The required metadata visibility for database-state inspection must be verified; permission denial returns Unknown, not NotReady.
+
+### ProcessExistsProbe
+
+- Process.GetProcessesByName may establish only that at least one process with the configured image name is observable. Dispose every returned Process handle.
+- Process presence is not proof of application readiness. The probe may be required for a component only when the component contract explicitly defines process existence as its readiness criterion.
+- Never start, stop, or terminate the process from this probe.
+
+### HttpEndpointProbe
+
+- GET only an explicitly configured absolute HTTP(S) URL; validate scheme, host, and expected status code. Do not disable TLS certificate validation.
+- The INI selects a registered HTTP probe and endpoint data; it never supplies arbitrary code or shell commands.
+
+### ServiceOnlyStableProbe
+
+- Observe the SCM service state and require Running continuously for a configured stability interval, using monotonic time and fresh SCM reads.
+- This confirms stable SCM Running only; it does not claim that the application's internal functions or dependencies are healthy. The component registry must label this limited assurance explicitly.
+
+### TcpPortProbe
+
+- Use only for an endpoint whose port is confirmed static. TCP connect proves listener reachability, not application-level readiness.
+- Dynamic SQL instance ports must use configured instance discovery or an explicitly verified runtime discovery mechanism, not TcpPortProbe with a stale port.
+
+## 12. Acceptance criteria
 
 The contract is accepted for implementation when tests demonstrate:
 
@@ -192,7 +223,7 @@ The contract is accepted for implementation when tests demonstrate:
 - informational probes do not affect readiness;
 - stale Ready results cannot authorize actions;
 - service Running with application NotReady is not marked Ready;
-- Indeterminate is not silently treated as Ready or as a definitive failure;
+- Unknown is not silently treated as Ready or as a definitive failure;
 - one slow probe does not block independent components;
 - diagnostics are bounded and contain no secrets;
 - probes make no service-control or application-configuration changes.

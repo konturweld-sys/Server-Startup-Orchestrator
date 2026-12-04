@@ -104,14 +104,14 @@ public sealed class StartupReconciliationPipeline(
                 {
                     case IntentReconciliationDecision.ConfirmedExecuted:
                     case IntentReconciliationDecision.HealthyWithoutPendingIntent:
-                        var healthySnapshot = await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken)
+                        var healthySnapshot = await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken, expectedGeneration)
                             .ConfigureAwait(false);
                         expectedGeneration = healthySnapshot.Generation;
                         break;
 
                     case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
                         var runningSnapshot = await _recovery.MarkRunningAwaitingReadinessAsync(
-                            componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                            componentId, intent!.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
                         expectedGeneration = runningSnapshot.Generation;
                         unresolved.Add(componentId);
                         diagnostics.Add($"{componentId}: service is running but has not reached readiness. {fact.Diagnostic}");
@@ -126,7 +126,7 @@ public sealed class StartupReconciliationPipeline(
                     case IntentReconciliationDecision.FailedAfterIssue:
                         var failedSnapshot = await _recovery.CompleteIssuedActionAsync(
                             componentId, intent!.ActionId, RecoveryAttemptOutcome.Unsuccessful,
-                            _attemptPolicy, observedAt, cancellationToken).ConfigureAwait(false);
+                            _attemptPolicy, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
                         expectedGeneration = failedSnapshot.Generation;
                         break;
 

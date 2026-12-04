@@ -21,6 +21,7 @@ internal static class OrchestratorRuntimeLoopTests
         ("Runtime retries unresolved startup component and unblocks its dependent", UnresolvedComponentRecovers),
         ("Storage corruption during watchdog closes SCM gate and emits Critical event", StorageCorruptionClosesGate),
         ("Notification deduplicator suppresses repeats until cooldown or state change", NotificationDeduplicates),
+        ("Critical notifications survive ordinary queue overflow", CriticalNotificationsAreNotDropped),
         ("Slow notification sink never blocks the watchdog producer", SlowSinkDoesNotBlockProducer),
         ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", CancellationPreservesPreparedState),
         ("Runtime reconciles issued-but-stopped action on next tick without blind retry", IssuedStoppedActionReconcilesNextTick)
@@ -137,6 +138,29 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(true, deduplicator.ShouldDispatch(Event(4, "Critical", "attempt limit reached")));
         Equal(false, deduplicator.ShouldDispatch(Event(60, "Critical", "attempt limit reached")));
         Equal(true, deduplicator.ShouldDispatch(Event(64, "Critical", "attempt limit reached")));
+    }
+
+    private static void CriticalNotificationsAreNotDropped()
+    {
+        var sink = new RecordingSink();
+        var dispatcher = new DiagnosticNotificationDispatcher(sink,
+            new DiagnosticNotificationPolicy(TimeSpan.Zero, 1, 1, TimeSpan.Zero));
+        var criticalOne = Event("critical-one", InitialNow) with { Severity = OrchestratorEventSeverity.Critical };
+        var warningOne = Event("warning-one", InitialNow.AddSeconds(1));
+        var warningTwo = Event("warning-two", InitialNow.AddSeconds(2));
+        var criticalTwo = Event("critical-two", InitialNow.AddSeconds(3)) with { Severity = OrchestratorEventSeverity.Critical };
+
+        Equal(true, dispatcher.TryEnqueue(criticalOne));
+        Equal(true, dispatcher.TryEnqueue(warningOne));
+        Equal(true, dispatcher.TryEnqueue(warningTwo));
+        Equal(true, dispatcher.TryEnqueue(criticalTwo));
+        dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        dispatcher.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        Equal(true, sink.Items.Any(item => item.EventId == criticalOne.EventId));
+        Equal(true, sink.Items.Any(item => item.EventId == criticalTwo.EventId));
+        Equal(false, sink.Items.Any(item => item.EventId == warningOne.EventId));
+        Equal(true, sink.Items.Any(item => item.EventId == warningTwo.EventId));
     }
 
     private static void SlowSinkDoesNotBlockProducer()

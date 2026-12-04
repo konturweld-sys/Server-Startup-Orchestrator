@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core build and all 71 automated assertions passed in GitHub Actions using .NET SDK 10.0.404, including the committed sample INI and recovery-state/restart-reconciliation tests. Verification on the development workstation remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** Core build and all 77 automated assertions passed in GitHub Actions using .NET SDK 10.0.404, including the committed sample INI, recovery-state/restart-reconciliation, and JSON file-store tests. Verification on the development workstation remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and OS boot-state reconciliation are committed. GitHub Actions passes all 110 Core checks on .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 4.2 — DAG launch scheduler implementation. Core now includes the startup reconciliation pipeline and the first `DagLaunchScheduler` implementation with a serialized launch slot, durable Prepared/Issued coordination, retry/critical gating, and load-stability deferral. Seven scheduler acceptance scenarios have been added; CI verification for this increment is pending. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -77,7 +77,7 @@
 - [ ] Implement the Windows read-only component fact observer.
 - [ ] Provision Windows service identity/ACLs and integrate the post-gate scheduler with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
-- [ ] Continue independent monitoring after a critical failure.
+- [x] Keep independent DAG branches eligible when another branch is Critical or dependency-blocked.\n- [ ] Continue independent monitoring after a critical failure.
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 4.3 — Core watchdog runtime and diagnostic notification dispatch are implemented. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions build and all 124 Core checks pass on .NET SDK 10.0.404. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
+**Current stage:** 4.3 — Core watchdog runtime and diagnostic notification dispatch are implemented. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions build and all 125 Core checks are registered; final CI verification for the latest increment is pending. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -78,7 +78,7 @@
 - [x] Continue independent monitoring after a critical failure.
 - [x] Implement the unified `OrchestratorRuntimeLoop` with one-time boot initialization, bounded observation concurrency, per-component readiness timeout, fixed-rate cadence, unresolved retry reconciliation, dry-run/action gating, and graceful cancellation.
 - [x] Implement bounded diagnostic notification channel, DropOldest overflow, incident-aware state/reason deduplication, configurable reminder cooldown, and isolated delivery retries.
-- [x] Add six end-to-end runtime and notification acceptance scenarios; GitHub Actions passes all 124 Core checks.
+- [x] Add six end-to-end runtime and notification acceptance scenarios; GitHub Actions verification for the 125-check suite is pending.
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 

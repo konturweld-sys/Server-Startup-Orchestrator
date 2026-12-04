@@ -15,6 +15,11 @@ builder.Services.AddWindowsService(options =>
     options.ServiceName = "ServerStartupOrchestrator";
 });
 builder.Services.AddSingleton<ISystemBootSnapshotProvider, WindowsBootInfoProvider>();
+builder.Services.AddSingleton<AtomicRuntimeStatusProvider>();
+builder.Services.AddSingleton<IRuntimeStatusProvider>(services =>
+    services.GetRequiredService<AtomicRuntimeStatusProvider>());
+builder.Services.AddSingleton<IRuntimeStatusPublisher>(services =>
+    services.GetRequiredService<AtomicRuntimeStatusProvider>());
 builder.Services.AddSingleton<IServiceControllerClientFactory, WindowsServiceControllerClientFactory>();
 builder.Services.AddHttpClient("readiness");
 builder.Services.AddSingleton<ReadinessProbeFactory>();

@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 125 Core checks are registered; final CI verification for the latest increment is pending. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
+**Status:** Stage 4 Core is implemented and CI-verified: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions run 47321051041 passed all 125 Core checks with 0 warnings and 0 errors. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
 
 ## 1. Project boundaries
 
@@ -68,7 +68,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
 - `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
 - `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; final GitHub Actions run pending).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; GitHub Actions run 47321051041 passed 125/125).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -86,14 +86,13 @@ The recovery snapshot (schema v2), intent lifecycle, invariant validation, immut
 
 Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The notification queue is intentionally in-memory and bounded; delivery is isolated behind `IOrchestratorEventSink`. Windows observation, service-control execution, Windows load sampling, durable notification delivery, and sink adapters remain host responsibilities.
 
-These files are committed but have not yet been compiled or test-executed in the user's development environment.
+These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
 
 ## 8. Build and verification gate
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
-- pin the SDK in global.json;
-- build Core and execute all 123 current checks;
-- extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
-- then create the `ServerStartupOrchestrator.Worker` Windows Worker Service host project.
+- pin the SDK in global.json after workstation verification;
+- retain the 125/125 Core CI acceptance gate;
+- begin Stage 5 by creating the `ServerStartupOrchestrator.Worker` Windows Worker Service host project and Windows infrastructure adapters.
 
 No production host changes or service installation are part of this stage.

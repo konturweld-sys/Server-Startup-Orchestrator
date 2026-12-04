@@ -34,10 +34,13 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
         Guid actionId,
         RecoveryAttemptPolicy policy,
         DateTimeOffset preparedAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
         var current = await LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
             ?? RecoveryStateSnapshot.Empty(preparedAtUtc);
+        if (expectedGeneration is { } expected && current.Generation != expected)
+            throw new RecoveryStateConcurrencyException(expected, current.Generation);
 
         var next = RecoveryStateTransition.PrepareStart(
             current, componentId, actionId, policy, preparedAtUtc);
@@ -51,9 +54,10 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
         Guid actionId,
         RecoveryAttemptPolicy policy,
         DateTimeOffset issuedAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var current = await RequireCurrentAsync(cancellationToken, expectedGeneration).ConfigureAwait(false);
         var next = RecoveryStateTransition.MarkStartIssued(
             current, componentId, actionId, policy, issuedAtUtc);
 

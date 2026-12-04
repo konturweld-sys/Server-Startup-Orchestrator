@@ -22,7 +22,7 @@ The controller must:
 - keep the last known-good configuration if a reload fails, while reporting the failure;
 - never log secret values or full secret-bearing lines.
 
-The Core syntax parser currently implements the lexical rules below; semantic validation is a separate layer:
+The Core implements both syntax parsing and semantic validation. The lexical parser applies the rules below:
 
 - blank lines and full-line comments beginning with `;` are ignored;
 - section and key lookup is case-insensitive;
@@ -32,6 +32,16 @@ The Core syntax parser currently implements the lexical rules below; semantic va
 - inline comments are not supported;
 - duplicate section names and duplicate keys are errors;
 - malformed headers and empty keys produce a line-numbered parse error.
+
+The semantic loader then:
+
+- requires `[General]`, `[Maintenance]`, `[Telegram]`, and `[Logging]` sections; omitted known settings use the documented defaults;
+- rejects unknown sections and keys, including misspelled component keys;
+- parses decimal thresholds with invariant culture and enforces documented numeric ranges;
+- validates `Maintenance.Scope` and ensures selected component IDs exist;
+- requires both `EncryptedBotToken` and `AdminChatId` when Telegram is enabled;
+- validates component kind, required service/process identity, action-policy compatibility, dependency references, and probe-specific endpoint fields;
+- returns an immutable configuration snapshot only when the entire document is valid. On any error, no configuration snapshot is returned.
 
 The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.
 

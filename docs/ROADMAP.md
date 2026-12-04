@@ -1,0 +1,72 @@
+# Implementation Roadmap
+
+**Current stage:** 0 — repository initialized and approved specification recorded.
+
+## Stage 0 — Repository and specification
+
+- [x] Create repository baseline.
+- [x] Record approved operating principles.
+- [x] Record known server facts and outstanding verification items.
+- [ ] Confirm implementation runtime and SDK available on the target server/development workstation.
+
+## Stage 1 — Safe application skeleton
+
+- [ ] Create solution and Windows Service project.
+- [ ] Add INI configuration model and validation.
+- [ ] Add structured logging abstractions.
+- [ ] Add maintenance/pause control.
+- [ ] Add dry-run mode as the default.
+- [ ] Add unit tests for configuration and state transitions.
+
+**Acceptance:** builds cleanly; tests pass; does not install itself or modify any production service.
+
+## Stage 2 — Read-only monitoring
+
+- [ ] Implement Windows service state inspection.
+- [ ] Implement process and TCP probes.
+- [ ] Implement SQL readiness probes for both SQL instances.
+- [ ] Implement RabbitMQ readiness probe.
+- [ ] Implement 1C process/port probes.
+- [ ] Implement Gitea HTTP readiness probe.
+- [ ] Investigate vendor-supported readiness probes for PDM/Manage components.
+
+**Acceptance:** reports readiness accurately in dry-run mode; no start/stop/restart actions are executed.
+
+## Stage 3 — Telegram and secure configuration
+
+- [ ] Finalize service identity and DPAPI protection scope.
+- [ ] Implement secure token provisioning.
+- [ ] Implement Telegram message delivery with bounded timeout.
+- [ ] Implement durable retry queue and incident de-duplication.
+- [ ] Verify that secrets never appear in logs or diagnostics.
+
+**Acceptance:** test notifications can be sent with a dedicated bot; token is never stored in plaintext.
+
+## Stage 4 — Dependency and recovery engine
+
+- [ ] Implement dependency graph.
+- [ ] Implement serialized per-component recovery.
+- [ ] Implement three-attempt policy and five-minute cooldown.
+- [ ] Persist incident/retry state across service restarts.
+- [ ] Continue independent monitoring after a critical failure.
+
+**Acceptance:** automated tests cover dependency failure, retry exhaustion, cooldown, maintenance pause, and unrelated component continuity.
+
+## Stage 5 — Operational validation
+
+- [ ] Run dry-run monitoring on the target server.
+- [ ] Compare reported status against manual checks.
+- [ ] Validate Telegram outage handling.
+- [ ] Validate log ordering and redaction.
+- [ ] Review all actions before enabling recovery.
+
+**Acceptance:** user reviews dry-run results and explicitly approves any production recovery capability.
+
+## Stage 6 — Deployment (separate authorization required)
+
+- [ ] Prepare service installation and rollback instructions.
+- [ ] Confirm service identity and ACLs.
+- [ ] Back up deployment configuration.
+- [ ] Obtain explicit user approval.
+- [ ] Install and start the orchestrator service.
+- [ ] Enable recovery actions only after separate approval.

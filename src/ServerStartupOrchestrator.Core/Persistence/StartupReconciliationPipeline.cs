@@ -34,7 +34,7 @@ public sealed class StartupReconciliationPipeline(
             boot.CommittedSnapshot is null)
         {
             return Gate(false, false, false, boot.RestartKind,
-                boot.CommittedSnapshot?.PendingActions.Keys ?? [], boot.DiagnosticReason);
+                boot.CommittedSnapshot?.PendingActions.Keys ?? Array.Empty<string>(), boot.DiagnosticReason);
         }
 
         if (!boot.RequiresIntentReconciliation)
@@ -73,7 +73,7 @@ public sealed class StartupReconciliationPipeline(
 
             if (!string.Equals(fact.ComponentId, componentId, StringComparison.OrdinalIgnoreCase) ||
                 fact.ObservedAtUtc.Kind != DateTimeKind.Utc ||
-                fact.ObservedAtUtc < boot.CommittedSnapshot.SavedAtUtc)
+                new DateTimeOffset(fact.ObservedAtUtc) < boot.CommittedSnapshot.SavedAtUtc)
             {
                 unresolved.Add(componentId);
                 diagnostics.Add($"{componentId}: observation identity or timestamp is invalid.");

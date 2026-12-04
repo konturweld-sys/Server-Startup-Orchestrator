@@ -62,11 +62,11 @@ Every probe produces one immutable result containing a stable probe and componen
 The only result statuses are:
 - `Ready` — the defined success condition was positively observed.
 - `NotReady` — the probe completed and positively observed that its condition is false.
-- `Indeterminate` — the probe could not establish either outcome, for example because of timeout, access denial, missing executable, invalid response, or an internal probe error.
+- `Unknown` — the probe could not establish either outcome, for example because of timeout, access denial, missing executable, invalid response, or an internal probe error.
 
-A required-probe set is Ready only when all required probes are Ready. A required NotReady result makes the aggregate NotReady; otherwise any missing, stale, or Indeterminate required result makes it Indeterminate. Informational probes do not affect aggregate readiness.
+A required-probe set is Ready only when all required probes are Ready. A required NotReady result makes the aggregate NotReady; otherwise any missing, stale, or Unknown required result makes it Unknown. Informational probes do not affect aggregate readiness.
 
-Each probe has a hard deadline and cancellation boundary. Probe timeout, service-start timeout, and application-readiness timeout are separate timers. Stale Ready results cannot authorize actions. A failed or indeterminate probe is never itself permission to start, restart, or stop a service.
+Each probe has a hard deadline and cancellation boundary. Probe timeout, service-start timeout, and application-readiness timeout are separate timers. Stale Ready results cannot authorize actions. A failed or Unknown probe is never itself permission to start, restart, or stop a service.
 
 Probes are read-only. Probe definitions are code-controlled identifiers; the INI file must not supply arbitrary executable paths or command strings.
 

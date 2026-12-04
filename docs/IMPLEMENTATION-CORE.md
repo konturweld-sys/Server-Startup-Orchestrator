@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Initial domain and scheduling core committed. Build and automated test verification are pending validation on the development workstation with the selected .NET 10 SDK.
+**Status:** Core build and all 58 automated assertions passed in GitHub Actions using .NET SDK 10.0.404. Verification on the development workstation remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

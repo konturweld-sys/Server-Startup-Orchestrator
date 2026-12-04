@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 38 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 62 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -19,7 +19,9 @@ Coverage includes:
 - load-window insufficiency, Unknown, high load, stale/future timestamps, non-monotonic timestamps, and successful stable windows;
 - dependency graph prerequisite-first ordering, unknown references, required/optional cycle detection, case-insensitive duplicate IDs, duplicate dependency declarations, and identifier format validation;
 - issued-attempt counting, in-progress duplicate suppression, cooldown, Critical after three unsuccessful attempts, incident closure after Healthy, manual recovery closure, and fail-closed handling of inconsistent persisted retry state;
-- INI multi-section parsing, optional BOM, case-insensitive lookup, duplicate section/key rejection, key-before-section rejection, malformed header and empty-key rejection, and value-content preservation.
+- INI multi-section parsing, optional BOM, case-insensitive lookup, duplicate section/key rejection, key-before-section rejection, malformed header and empty-key rejection, and value-content preservation;
+- semantic configuration defaults, unknown sections/keys, numeric bounds and invariant decimals, maintenance-scope references, Telegram credential requirements, and fail-closed parse behavior;
+- component registry loading, dependency order and reference checks, component ID and probe-specific field validation, unsupported action policies, strict enum names, and malformed list rejection.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

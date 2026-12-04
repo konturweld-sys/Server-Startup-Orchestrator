@@ -104,7 +104,13 @@ public static class RecoveryStateTransition
             throw new ArgumentOutOfRangeException(nameof(completedAtUtc), "Completion timestamp cannot precede issue time.");
 
         var updatedIncident = RecoveryAttemptEvaluator.CompleteAttempt(
-            incident, outcome, policy);
+            incident, outcome, policy) with
+        {
+            LastReconciledActionId = actionId,
+            LastActionResolution = outcome == RecoveryAttemptOutcome.Healthy
+                ? RecoveryActionResolution.ConfirmedExecuted
+                : RecoveryActionResolution.FailedAfterIssue
+        };
 
         var incidents = Copy(snapshot.Incidents);
         incidents[componentId] = updatedIncident;
@@ -132,12 +138,65 @@ public static class RecoveryStateTransition
             throw new InvalidOperationException($"No open recovery incident exists for '{componentId}'.");
 
         var incidents = Copy(snapshot.Incidents);
-        incidents[componentId] = RecoveryAttemptEvaluator.CloseAfterHealthy(incident);
-
         var pending = Copy(snapshot.PendingActions);
+        var resolution = pending.TryGetValue(componentId, out var intent)
+            ? RecoveryActionResolution.ConfirmedExecuted
+            : (RecoveryActionResolution?)null;
+        incidents[componentId] = RecoveryAttemptEvaluator.CloseAfterHealthy(incident) with
+        {
+            LastReconciledActionId = intent?.ActionId,
+            LastActionResolution = resolution
+        };
+
         pending.Remove(componentId);
 
         return snapshot.Next(healthyAtUtc, incidents, pending);
+    }
+
+    public static RecoveryStateSnapshot AbortPreparedAction(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        Guid actionId,
+        DateTimeOffset reconciledAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(reconciledAtUtc, nameof(reconciledAtUtc));
+        EnsureNotBeforeSnapshot(snapshot, reconciledAtUtc);
+        if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
+            intent.ActionId != actionId ||
+            intent.Phase != RecoveryActionPhase.Prepared)
+            throw new InvalidOperationException("The matching Prepared action intent was not found.");
+        if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || !incident.IsOpen)
+            throw new InvalidOperationException("The matching open incident was not found.");
+
+        var incidents = Copy(snapshot.Incidents);
+        incidents[componentId] = incident with
+        {
+            LastReconciledActionId = actionId,
+            LastActionResolution = RecoveryActionResolution.UnconfirmedAborted
+        };
+        var pending = Copy(snapshot.PendingActions);
+        pending.Remove(componentId);
+        return snapshot.Next(reconciledAtUtc, incidents, pending);
+    }
+
+    public static RecoveryStateSnapshot MarkRunningAwaitingReadiness(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        Guid actionId,
+        DateTimeOffset observedAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(observedAtUtc, nameof(observedAtUtc));
+        EnsureNotBeforeSnapshot(snapshot, observedAtUtc);
+        if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
+            intent.ActionId != actionId ||
+            intent.Phase is not (RecoveryActionPhase.Prepared or RecoveryActionPhase.Issued or RecoveryActionPhase.ConfirmedRunningAwaitingReadiness))
+            throw new InvalidOperationException("The matching unresolved action intent was not found.");
+
+        var pending = Copy(snapshot.PendingActions);
+        pending[componentId] = intent with { Phase = RecoveryActionPhase.ConfirmedRunningAwaitingReadiness };
+        return snapshot.Next(observedAtUtc, Copy(snapshot.Incidents), pending);
     }
 
     private static void EnsureValidSnapshot(RecoveryStateSnapshot snapshot)

@@ -58,10 +58,10 @@ SQL Express is currently an independent root in the graph. Its observed dynamic 
 
 - First observe SCM state.
 - Resolve the endpoint from configuration/registry at runtime; never hardcode the Express dynamic port.
-- Confirm a SQL protocol connection and execute a minimal read-only query such as `SELECT 1`.
+- Confirm a SQL protocol connection and execute a minimal read-only query such as `SELECT 1`. This proves engine/query availability only.
 - Use a least-privilege identity and bounded timeout.
 - Do not require `sysadmin` rights for a health probe.
-- Distinguish engine availability from application-specific database availability and credentials.
+- For a configured target database, separately verify sys.databases.state_desc=ONLINE. A SELECT 1 against master does not prove that the target database has completed recovery. Named-instance dynamic-port discovery through SQL Browser/UDP 1434 is a candidate mechanism only; verify SQL Browser service state, UDP reachability, and SqlClient behavior before relying on it.
 
 ### RabbitMQ
 
@@ -82,7 +82,7 @@ SQL Express is currently an independent root in the graph. Its observed dynamic 
 
 - Archive Server currently has a known TCP listener on 3030.
 - No listener was observed for `ConisioDbServer` or `EmailServerService`; do not invent a port or classify this alone as a failure.
-- Process existence and SCM Running are preliminary evidence only. A vendor-supported health or functional check must be identified before readiness can be called fully verified.
+- A ServiceOnlyStable probe may confirm only that SCM remains Running for a configured interval; it does not establish application-level health. Process existence is also limited evidence. A vendor-supported health or functional check must be identified before application readiness can be called fully verified.
 - Existing SCM recovery settings must be preserved. In particular, do not replace the unusual `EmailServerService` recovery action or add recovery actions to Archive/Database Server without explicit authorization.
 
 ### Gitea

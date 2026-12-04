@@ -80,14 +80,6 @@ public sealed class StartupReconciliationPipeline(
                 continue;
             }
 
-            if (fact.ServiceStatus == ServiceStatus.Unknown ||
-                fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Unknown)
-            {
-                unresolved.Add(componentId);
-                diagnostics.Add($"{componentId}: actual service/readiness state is unknown. {fact.Diagnostic}");
-                continue;
-            }
-
             try
             {
                 var latest = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false);
@@ -100,49 +92,41 @@ public sealed class StartupReconciliationPipeline(
                     continue;
 
                 var observedAt = new DateTimeOffset(fact.ObservedAtUtc);
-                if (fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Ready)
+                var decision = IntentReconciliationRule.Evaluate(intent, fact);
+                switch (decision)
                 {
-                    await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken)
-                        .ConfigureAwait(false);
-                    continue;
-                }
+                    case IntentReconciliationDecision.ConfirmedExecuted:
+                    case IntentReconciliationDecision.HealthyWithoutPendingIntent:
+                        await _recovery.CloseAfterHealthyAsync(componentId, observedAt, cancellationToken)
+                            .ConfigureAwait(false);
+                        break;
 
-                if (fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.NotReady)
-                {
-                    if (intent is not null)
-                    {
+                    case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
                         await _recovery.MarkRunningAwaitingReadinessAsync(
-                            componentId, intent.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
-                    }
-                    unresolved.Add(componentId);
-                    diagnostics.Add($"{componentId}: service is running but has not reached readiness. {fact.Diagnostic}");
-                    continue;
-                }
+                            componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                        unresolved.Add(componentId);
+                        diagnostics.Add($"{componentId}: service is running but has not reached readiness. {fact.Diagnostic}");
+                        break;
 
-                if (fact.ServiceStatus == ServiceStatus.Stopped)
-                {
-                    if (intent is null)
-                        continue; // A known stopped component is eligible for the normal scheduler.
-
-                    if (intent.Phase == RecoveryActionPhase.Prepared ||
-                        intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is null)
-                    {
+                    case IntentReconciliationDecision.UnconfirmedAborted:
                         await _recovery.AbortPreparedActionAsync(
-                            componentId, intent.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await _recovery.CompleteIssuedActionAsync(
-                            componentId, intent.ActionId, RecoveryAttemptOutcome.Unsuccessful,
-                            _attemptPolicy, observedAt, cancellationToken).ConfigureAwait(false);
-                    }
-                    continue;
-                }
+                            componentId, intent!.ActionId, observedAt, cancellationToken).ConfigureAwait(false);
+                        break;
 
-                // Transitional or paused states are known but do not prove a safe
-                // terminal outcome. Keep this node and its dependents gated.
-                unresolved.Add(componentId);
-                diagnostics.Add($"{componentId}: service state {fact.ServiceStatus} is not yet reconcilable. {fact.Diagnostic}");
+                    case IntentReconciliationDecision.FailedAfterIssue:
+                        await _recovery.CompleteIssuedActionAsync(
+                            componentId, intent!.ActionId, RecoveryAttemptOutcome.Unsuccessful,
+                            _attemptPolicy, observedAt, cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case IntentReconciliationDecision.KnownStoppedWithoutPendingIntent:
+                        break; // Eligible for the ordinary scheduler after the gate opens.
+
+                    default:
+                        unresolved.Add(componentId);
+                        diagnostics.Add($"{componentId}: component fact is incomplete or transitional. {fact.Diagnostic}");
+                        break;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -22,7 +22,7 @@ public static class RecoveryActionReconciler
             return RecoveryReconciliationDecision.CloseIncidentHealthy;
         }
 
-        if (intent.Phase == RecoveryActionPhase.Prepared)
+        if (intent.Phase == RecoveryActionPhase.Prepared ||\n            intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is null)
         {
             if (observation.ServiceStatus is ServiceStatus.Running or ServiceStatus.StartPending)
             {
@@ -36,7 +36,7 @@ public static class RecoveryActionReconciler
             return RecoveryReconciliationDecision.ManualReviewRequired;
         }
 
-        if (intent.Phase == RecoveryActionPhase.Issued)
+        if (intent.Phase == RecoveryActionPhase.Issued ||\n            intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is not null)
         {
             if (observation.ServiceStatus == ServiceStatus.Stopped)
                 return RecoveryReconciliationDecision.CompleteUnsuccessfulAttempt;

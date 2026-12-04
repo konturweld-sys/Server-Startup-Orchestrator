@@ -45,7 +45,7 @@
 - [ ] Implement Gitea HTTP readiness probe.
 - [ ] Investigate vendor-supported readiness probes for PDM/Manage components.
 
-**Acceptance:** reports readiness accurately in dry-run mode; stale or indeterminate results are never treated as Ready; no start/stop/restart actions are executed.
+**Acceptance:** reports readiness accurately in dry-run mode; stale or Unknown results are never treated as Ready; no start/stop/restart actions are executed.
 
 ## Stage 3 — Telegram and secure configuration
 
@@ -61,11 +61,11 @@
 
 - [ ] Implement dependency graph.
 - [ ] Implement serialized per-component recovery.
-- [ ] Implement three-attempt policy and five-minute cooldown.
+- [ ] Implement three-attempt policy, persistent Critical state, and watchdog recovery detection after manual/system recovery.
 - [ ] Persist incident/retry state across service restarts.
 - [ ] Continue independent monitoring after a critical failure.
 
-**Acceptance:** automated tests cover dependency failure, retry exhaustion, cooldown, maintenance pause, and unrelated component continuity.
+**Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 
 ## Stage 5 — Operational validation
 

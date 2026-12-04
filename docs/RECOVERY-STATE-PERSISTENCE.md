@@ -20,11 +20,14 @@ The Core does not perform file I/O, Windows service control, or deployment.
 ## 2. Snapshot envelope
 
 The snapshot contains:
-- `SchemaVersion` — currently 1; unknown versions fail closed;
+- `SchemaVersion` — currently 2; v1 is migrated in memory to v2 without changing generation or component recovery data; unknown versions fail closed;
 - `Generation` — monotonically increasing commit number;
 - `SavedAtUtc` — UTC timestamp of the last committed transition;
 - `Incidents` — case-insensitive component ID to incident state, including a stable unique `IncidentId` and UTC `StartedAtUtc` preserved across retries;
 - `PendingActions` — case-insensitive component ID to one pending action intent.
+- `BootBaseline` — last trusted OS boot ID/time and the generation that established it.
+- `ActiveRebootMarker` — optional one-time planned reboot marker.
+- `LastBootSession` — last committed classification and diagnostic.
 
 A non-empty snapshot must have a positive generation. Timestamps must be UTC and cannot move backwards. An in-progress incident must have exactly one matching `Issued` action intent. A `Prepared` intent must not have a counted attempt in progress. An `Issued` intent must have one.
 
@@ -90,7 +93,7 @@ The planned marker must be a durable, one-use record with a unique ID and creati
 
 For both planned and unexpected OS restarts, incidents are closed only after a fresh post-boot observation confirms the component and its required dependencies are Healthy. This conservative rule preserves the audit trail and avoids treating a reboot as successful recovery.
 
-Implementation requires a versioned snapshot/schema update (or an equally durable companion record) for the last observed OS boot timestamp and planned-restart marker. The Windows adapter must supply authoritative boot-time evidence. Until that contract is implemented and tested, startup classification remains a host-integration gate; the existing Core reconciler must continue to fail closed on ambiguous pending actions.
+Core now stores `BootBaseline`, `ActiveRebootMarker`, and `LastBootSession` in the same schema-v2 `RecoveryStateSnapshot` as incidents and pending actions. `BootReconciliationCoordinator` commits marker consumption and baseline replacement in one generation-checked write. A v1 snapshot is migrated in memory to v2 while preserving generation, incidents, and pending intents; the next boot reconciliation commits the baseline. A definite NotFound establishes generation one and blocks immediate SCM commands. Corrupt or inaccessible storage fails closed. The Windows adapter must still supply authoritative boot-time evidence.
 
 ## 8. Implementation boundary
 
@@ -105,6 +108,12 @@ Implemented:
 - platform-neutral `JsonFileRecoveryStateStore` with same-directory temporary writes, write-through I/O, `Flush(true)`, atomic replacement, exclusive lock file, and expected-generation compare-and-swap;
 - strict snapshot validation on load and save;
 - fail-closed exception for corrupt JSON or invalid snapshot state.
+
+Implemented in Core:
+- schema-v2 boot baseline, one-time marker, and last boot-session state in the unified recovery snapshot;
+- deterministic v1-to-v2 migration preserving component recovery data;
+- typed load outcomes distinguishing Found, NotFound, Corrupted, and StorageError;
+- boot reconciliation with one atomic generation-checked commit and separate intent-reconciliation/SCM gates.
 
 Still pending:
 - Windows service identity and restrictive state-directory/file ACL provisioning;

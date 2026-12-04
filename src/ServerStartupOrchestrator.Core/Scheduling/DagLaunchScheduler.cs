@@ -48,12 +48,16 @@ public sealed class DagLaunchScheduler(
         var facts = new Dictionary<string, ComponentObservedFact>(context.Observations, StringComparer.OrdinalIgnoreCase);
         var recovery = context.RecoveryState;
 
-        // A fresh Running+Ready fact is authoritative evidence of manual restoration.
+        // Confirm manual recovery only when this node and its full required
+        // prerequisite chain are healthy in the same cycle.
+        var healthyObservedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in graph.TopologicalOrder)
         {
-            if (!facts.TryGetValue(id, out var fact) ||
+            if (context.StartupGate.UnresolvedComponentIds.Contains(id) ||
+                !facts.TryGetValue(id, out var fact) ||
                 fact.ServiceStatus != ServiceStatus.Running ||
-                fact.Readiness != ReadinessStatus.Ready)
+                fact.Readiness != ReadinessStatus.Ready ||
+                components[id].RequiredDependencies.Any(parent => !healthyObservedIds.Contains(parent)))
                 continue;
 
             if (recovery.Incidents.TryGetValue(id, out var incident) && incident.IsOpen)
@@ -61,6 +65,7 @@ public sealed class DagLaunchScheduler(
                 recovery = await _recoveryCoordinator.CloseAfterHealthyAsync(
                     id, context.NowUtc, cancellationToken, recovery.Generation).ConfigureAwait(false);
             }
+            healthyObservedIds.Add(id);
         }
 
         foreach (var id in graph.TopologicalOrder)
@@ -75,6 +80,23 @@ public sealed class DagLaunchScheduler(
             if (!facts.TryGetValue(id, out var fact))
             {
                 results[id] = Result(id, ScheduledComponentStatus.Unknown, "No observation was supplied for this cycle.");
+                continue;
+            }
+
+            if (context.StartupGate.UnresolvedComponentIds.Contains(id))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown, "Component remains unresolved by startup reconciliation.");
+                continue;
+            }
+
+            var blockingParent = component.RequiredDependencies.FirstOrDefault(parent =>
+                !results.TryGetValue(parent, out var parentResult) ||
+                parentResult.Status != ScheduledComponentStatus.Healthy);
+
+            if (blockingParent is not null)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
+                    $"Required dependency '{blockingParent}' is not Running and Ready.", blockingParent);
                 continue;
             }
 
@@ -112,21 +134,6 @@ public sealed class DagLaunchScheduler(
             {
                 results[id] = Result(id, ScheduledComponentStatus.Critical,
                     "Automatic launch is latched off after the configured attempt limit.");
-                continue;
-            }
-
-            var blockingParent = component.RequiredDependencies.FirstOrDefault(parent =>
-                context.StartupGate.UnresolvedComponentIds.Contains(parent) ||
-                !facts.TryGetValue(parent, out var parentFact) ||
-                parentFact.ServiceStatus != ServiceStatus.Running ||
-                parentFact.Readiness != ReadinessStatus.Ready ||
-                (recovery.Incidents.TryGetValue(parent, out var parentIncident) &&
-                 parentIncident.IsOpen && parentIncident.IsCritical));
-
-            if (blockingParent is not null)
-            {
-                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
-                    $"Required dependency '{blockingParent}' is not Running and Ready.", blockingParent);
                 continue;
             }
 

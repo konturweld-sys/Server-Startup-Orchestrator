@@ -120,8 +120,7 @@ public static class RecoveryAttemptEvaluator
         }
 
         if (state.StartedAtUtc is { } startedAt &&
-            state.LastAttemptUtc is { } lastAttempt &&
-            lastAttempt < startedAt)
+            (startedAt > DateTimeOffset.MaxValue || state.LastAttemptUtc is { } lastAttempt && lastAttempt < startedAt))
         {
             return false;
         }

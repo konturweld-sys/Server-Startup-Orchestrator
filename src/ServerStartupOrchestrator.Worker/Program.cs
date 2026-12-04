@@ -39,8 +39,10 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");
 
     var statusProvider = host.Services.GetRequiredService<IRuntimeStatusProvider>();
-    if (statusProvider.GetCurrentSnapshot() is not null)
-        throw new InvalidOperationException("Runtime status provider must start without a published tick.");
+    if (!ReferenceEquals(statusProvider, host.Services.GetRequiredService<RuntimeStatusSnapshotProvider>()))
+        throw new InvalidOperationException("Runtime status provider must be registered as a singleton.");
+    if (new RuntimeStatusSnapshotProvider().GetCurrentSnapshot() is not null)
+        throw new InvalidOperationException("A new runtime status provider must start without a published tick.");
 
     using (var disabledListener = new TelegramCommandListener(
         null, null, false, TimeSpan.FromSeconds(10), null,

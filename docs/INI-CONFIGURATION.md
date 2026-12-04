@@ -1,0 +1,170 @@
+# INI Configuration Contract
+
+**Status:** Proposed configuration contract for review. This is a documentation example, not a production-ready configuration file. No credentials or real chat identifiers belong in the repository.
+
+## 1. File location and loading
+
+Production path:
+
+`C:\ProgramData\ServerStartupOrchestrator\ServerStartupOrchestrator.ini`
+
+The controller must:
+
+- read the file using a documented encoding (UTF-8; accept an optional UTF-8 BOM);
+- reject duplicate section names and duplicate keys rather than silently choosing one;
+- reject unknown keys in strict mode, so misspellings cannot silently disable safety controls;
+- trim surrounding whitespace but preserve intentional spaces inside values;
+- parse booleans only as `true` or `false` (case-insensitive);
+- parse integers using invariant culture and enforce documented ranges;
+- reject malformed component IDs, unknown dependencies, dependency cycles, unknown probe types, and unsupported action names;
+- validate the complete configuration before any operational action;
+- apply changes only after a complete successful reload; never partially apply a malformed reload;
+- keep the last known-good configuration if a reload fails, while reporting the failure;
+- never log secret values or full secret-bearing lines.
+
+The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.
+
+## 2. Section contract
+
+### `[General]`
+
+| Key | Type | Default | Meaning |
+|---|---|---:|---|
+| `Enabled` | Boolean | `true` | Enables the controller's monitoring loop |
+| `DryRun` | Boolean | `true` | Observe and report; never issue service-control actions |
+| `ActionsEnabled` | Boolean | `false` | Global action gate; must remain false until separately authorized |
+| `MonitoringIntervalSeconds` | Integer | `30` | Delay between monitoring cycles; allowed 10–300 |
+| `ServiceStartTimeoutSeconds` | Integer | `60` | Maximum wait for SCM to report a service as running; allowed 5–300 |
+| `ApplicationReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
+| `RecoveryAttempts` | Integer | `3` | Maximum failed action attempts per incident; allowed 1–5 |
+| `RecoveryDelaySeconds` | Integer | `30` | Delay between attempts; allowed 5–600 |
+| `RecoveryCooldownSeconds` | Integer | `300` | Cooldown after exhaustion; allowed 60–86400 |
+| `StateDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\State` | Persistent retry/incident state directory |
+
+### `[Maintenance]`
+
+| Key | Type | Default | Meaning |
+|---|---|---:|---|
+| `Enabled` | Boolean | `false` | Global maintenance pause |
+| `Scope` | Enum | `All` | `All` or `Selected` |
+| `ComponentIds` | List | empty | Comma-separated component IDs when scope is Selected |
+
+Maintenance is an action-suppression gate. Read-only probes may continue. Do not use a maintenance flag to report a component as healthy.
+
+### `[Telegram]`
+
+| Key | Type | Default | Meaning |
+|---|---|---:|---|
+| `Enabled` | Boolean | `false` | Enables notification delivery |
+| `EncryptedBotToken` | String | empty | DPAPI ciphertext only; never plaintext |
+| `AdminChatId` | String | empty | Destination identifier; validate before enabling |
+| `RequestTimeoutSeconds` | Integer | `8` | Per-request timeout; allowed 2–30 |
+| `DeliveryAttempts` | Integer | `3` | Attempts per dispatch window; allowed 1–10 |
+| `RetryIntervalSeconds` | Integer | `60` | Delay before retrying queued delivery; allowed 10–3600 |
+| `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Durable notification queue |
+
+The token protection scope and provisioning identity remain undecided until the service account is selected. The template intentionally contains no sample ciphertext that could be mistaken for a usable secret. The chat ID is not a password, but it is still deployment-specific configuration and must not be committed.
+
+### `[Logging]`
+
+| Key | Type | Default | Meaning |
+|---|---|---:|---|
+| `WindowsEventLogEnabled` | Boolean | `true` | Write operational events to Windows Event Log |
+| `FileLogEnabled` | Boolean | `true` | Write structured rolling file logs |
+| `LogDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Logs` | File log directory |
+| `MinimumLevel` | Enum | `Information` | `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical` |
+| `MaxFileSizeMB` | Integer | `20` | Rotate at this file size; allowed 1–512 |
+| `RetainedFileCount` | Integer | `10` | Number of archived files to retain; allowed 1–100 |
+
+### `[Component.<id>]`
+
+One section per component. The section suffix is a stable lowercase ID and must match the component registry.
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `Enabled` | Boolean | yes | Include component in monitoring |
+| `Kind` | Enum | yes | `WindowsService`, `ManagedProcess`, or `ApplicationEndpoint` |
+| `ServiceName` | String | conditional | Exact SCM service name for WindowsService |
+| `ProcessName` | String | conditional | Process name without `.exe` for process observation |
+| `RequiredDependencies` | List | no | Comma-separated IDs; all must be Ready before a start action |
+| `OptionalDependencies` | List | no | Comma-separated IDs; visible but do not block start |
+| `ProbeSet` | List | yes | Named probe identifiers defined by the implementation |
+| `ActionPolicy` | Enum | yes | `ObserveOnly` or `StartIfStopped` |
+| `StartTimeoutSeconds` | Integer | no | Component-specific override |
+| `ReadinessTimeoutSeconds` | Integer | no | Component-specific override |
+
+No per-component setting may override the global `DryRun=true` or `ActionsEnabled=false` safety gates. This contract intentionally has no `RestartIfDegraded`, `Stop`, or `KillProcess` action.
+
+## 3. Validation and safety rules
+
+1. `DryRun=true` always suppresses all service-control actions, regardless of `ActionsEnabled`.
+2. `ActionsEnabled=false` suppresses all service-control actions, regardless of component policy.
+3. An action is eligible only when both global gates permit it, the component is enabled, its policy permits the action, maintenance does not cover it, and all required dependencies are Ready.
+4. Only `StartIfStopped` is defined for the initial release. It means a single SCM StartService request for a service confirmed Stopped. It does not change startup type, recovery actions, account, dependencies, or any other service property.
+5. Running-but-degraded components are observed and reported. They are not automatically stopped, restarted, or killed.
+6. Managed processes such as 1C cluster workers are observed through their owning application and are not started directly by this controller.
+7. If an action outcome is ambiguous (timeout or controller interruption), re-observe before considering another attempt.
+8. A component with an unknown required dependency or failed configuration validation is ineligible for automated actions.
+9. Configuration changes that expand the set of controllable services require review and explicit deployment authorization.
+
+## 4. Example template (all actions disabled)
+
+The following is illustrative. Component probe names are logical identifiers, not commands that may be executed directly from the INI file.
+
+```ini
+[General]
+Enabled=true
+DryRun=true
+ActionsEnabled=false
+MonitoringIntervalSeconds=30
+ServiceStartTimeoutSeconds=60
+ApplicationReadinessTimeoutSeconds=120
+RecoveryAttempts=3
+RecoveryDelaySeconds=30
+RecoveryCooldownSeconds=300
+StateDirectory=C:\ProgramData\ServerStartupOrchestrator\State
+
+[Maintenance]
+Enabled=false
+Scope=All
+ComponentIds=
+
+[Telegram]
+Enabled=false
+EncryptedBotToken=
+AdminChatId=
+RequestTimeoutSeconds=8
+DeliveryAttempts=3
+RetryIntervalSeconds=60
+QueueDirectory=C:\ProgramData\ServerStartupOrchestrator\Notifications
+
+[Logging]
+WindowsEventLogEnabled=true
+FileLogEnabled=true
+LogDirectory=C:\ProgramData\ServerStartupOrchestrator\Logs
+MinimumLevel=Information
+MaxFileSizeMB=20
+RetainedFileCount=10
+
+[Component.sql-default]
+Enabled=true
+Kind=WindowsService
+ServiceName=MSSQLSERVER
+ProcessName=sqlservr
+RequiredDependencies=
+OptionalDependencies=
+ProbeSet=service-running,sql-query
+ActionPolicy=ObserveOnly
+
+[Component.gitea]
+Enabled=true
+Kind=WindowsService
+ServiceName=gitea
+ProcessName=gitea
+RequiredDependencies=sql-default
+OptionalDependencies=
+ProbeSet=service-running,http-health
+ActionPolicy=ObserveOnly
+```
+
+The example deliberately uses `ObserveOnly` for both services. The component registry document records the proposed per-component policies and the evidence gaps that must be closed before any policy is enabled.

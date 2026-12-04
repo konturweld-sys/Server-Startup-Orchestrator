@@ -116,7 +116,17 @@ public sealed class OrchestratorRuntimeLoop(
             }
             catch (Exception exception)
             {
-                gate = CloseGateForStorageFailure(gate, exception, "WatchdogCycleFailed");
+                var eventCode = exception switch
+                {
+                    RecoveryStateCorruptException => "RecoveryStateLoadFailed",
+                    IOException or UnauthorizedAccessException => "RecoveryStateStorageFailed",
+                    _ => "WatchdogCycleFailed"
+                };
+                var failure = CloseGateForStorageFailure(gate, exception, eventCode);
+                gate = failure.Gate;
+                // Publish only after the local execution gate has been replaced by its
+                // fail-closed state, so notification delivery cannot precede gate closure.
+                _notifications.TryEnqueue(failure.Event);
             }
 
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
@@ -210,7 +220,7 @@ public sealed class OrchestratorRuntimeLoop(
         new(componentId, ServiceStatus.Unknown, ReadinessStatus.Unknown,
             _clock.UtcNow.UtcDateTime, diagnostic);
 
-    private StartupGateState CloseGateForStorageFailure(
+    private (StartupGateState Gate, OrchestratorEvent Event) CloseGateForStorageFailure(
         StartupGateState gate,
         Exception exception,
         string eventCode)
@@ -223,15 +233,14 @@ public sealed class OrchestratorRuntimeLoop(
             "orchestrator", null, eventCode, "Critical",
             "Watchdog has closed the SCM gate after a durable-state or cycle failure: " + exception.Message,
             OrchestratorEventSeverity.Critical);
-        _notifications.TryEnqueue(item);
-
-        return gate with
+        var closedGate = gate with
         {
             CanExecuteScmCommands = false,
             IsIntentReconciliationCompleted = false,
             UnresolvedComponentIds = unresolved,
             SummaryReason = item.Reason
         };
+        return (closedGate, item);
     }
 
     private IReadOnlySet<string>? GetMaintenanceComponentIds()

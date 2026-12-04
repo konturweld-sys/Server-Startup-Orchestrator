@@ -1,6 +1,6 @@
 # Server Startup Orchestrator 1.0 — Specification
 
-**Status:** Approved design baseline. Implementation and deployment are not yet authorized.
+**Status:** Approved design baseline. Platform-neutral Core implementation has started; production deployment and service-control activation are not authorized.
 
 ## 1. Purpose
 

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 4.2 — DAG launch scheduler implementation. Core now includes the startup reconciliation pipeline and the first `DagLaunchScheduler` implementation with a serialized launch slot, durable Prepared/Issued coordination, retry/critical gating, and load-stability deferral. Seven scheduler acceptance scenarios are registered; GitHub Actions build and all 117 Core checks pass on .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 4.3 — Core watchdog runtime and diagnostic notification dispatch are implemented. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions build and all 123 Core checks pass on .NET SDK 10.0.404. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -25,7 +25,7 @@
 - [ ] Verify the development workstation's selected .NET 10 SDK and pin its exact patch in global.json.
 - [x] Create the platform-neutral Core class library and initial domain/probe/load-gate contracts.
 - [x] Add the pure load-window evaluator with explicit Unknown/threshold/freshness handling.
-- [ ] Create solution and Windows Worker Service project.
+- [ ] Create solution and Windows Worker Service project (Stage 5).
 - [x] Implement strict INI syntax parser and typed semantic configuration validation.
 - [x] Implement component registry loading, strict field validation, dependency graph validation, and prerequisite-first ordering.
 - [ ] Add structured logging abstractions.
@@ -64,7 +64,7 @@
 ## Stage 4 — Dependency and recovery engine
 
 - [x] Implement pure dependency graph validation and runtime registry integration.
-- [ ] Implement serialized per-component recovery.
+- [x] Serialize scheduler cycles and enforce one durable start slot per watchdog cycle.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
 - [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
 - [x] Add coordinator tests for Prepared-before-SCM ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration.
@@ -81,7 +81,7 @@
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 
-## Stage 5 — Operational validation
+## Stage 5 — Windows Worker Service and infrastructure adapters\n\n- [ ] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`.\n- [ ] Implement reliable Windows boot identity/time provider.\n- [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.\n- [ ] Implement read-only Processor Information and PhysicalDisk load sampler with Unknown fallback.\n- [ ] Implement bounded SQL, process, TCP, and HTTP readiness probes.\n- [ ] Implement Telegram sink and background notification dispatcher host.\n- [ ] Wire DI, configuration, structured logging, maintenance mode, and Windows Service lifetime.\n\n**Acceptance:** Worker builds on the verified development workstation; adapters are tested with fakes and read-only validation; production deployment remains unauthorized.\n\n## Stage 6 — Operational validation
 
 - [ ] Run dry-run monitoring on the target server.
 - [ ] Compare reported status against manual checks.
@@ -91,7 +91,7 @@
 
 **Acceptance:** user reviews dry-run results and explicitly approves any production recovery capability.
 
-## Stage 6 — Deployment (separate authorization required)
+## Stage 7 — Deployment (separate authorization required)
 
 - [ ] Prepare service installation and rollback instructions.
 - [ ] Confirm service identity and ACLs.

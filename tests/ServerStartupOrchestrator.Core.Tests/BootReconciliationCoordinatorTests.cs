@@ -33,14 +33,19 @@ internal static class BootReconciliationCoordinatorTests
 
     private static void PlannedRebootIsAtomic()
     {
-        var marker = new PlannedRebootMarker(Guid.NewGuid(), "boot-A", Now.AddMinutes(-30),
+        var marker = new PlannedRebootMarker(Guid.NewGuid(), "boot-A", Now.AddSeconds(-90),
             Now.AddHours(1), "maintenance");
-        var baseline = new BootBaselineState("boot-A", OldBoot, Now.AddMinutes(-31), 4);
+        var baseline = new BootBaselineState("boot-A", OldBoot, Now.AddMinutes(-2), 4);
+        var incident = RecoveryIncidentState.StartNewIncident(Now.AddMinutes(-5));
+        var incidents = new Dictionary<string, RecoveryIncidentState> { ["gitea"] = incident };
+        var pending = new Dictionary<string, RecoveryActionIntent>
+        {
+            ["gitea"] = RecoveryActionIntent.Prepare(Guid.NewGuid(), "gitea", Now.AddMinutes(-4))
+        };
         var store = new SpyStore
         {
             Snapshot = new RecoveryStateSnapshot(2, 4, Now.AddMinutes(-1),
-                new Dictionary<string, RecoveryIncidentState>(), new Dictionary<string, RecoveryActionIntent>(),
-                baseline, marker)
+                incidents, pending, baseline, marker)
         };
         var outcome = new BootReconciliationCoordinator(store).ReconcileAsync(
             Current("boot-B", OldBoot.AddHours(4)), default).AsTask().GetAwaiter().GetResult();
@@ -50,6 +55,8 @@ internal static class BootReconciliationCoordinatorTests
         Check(store.Snapshot!.Generation == 5, "Generation did not advance once.");
         Check(store.Snapshot.ActiveRebootMarker is null, "Marker was not consumed.");
         Check(store.Snapshot.BootBaseline!.LastKnownBootId == "boot-B", "New boot baseline was not stored.");
+        Check(store.Snapshot.Incidents["gitea"].IncidentId == incident.IncidentId, "Component incident was lost during boot commit.");
+        Check(store.Snapshot.PendingActions["gitea"].Phase == RecoveryActionPhase.Prepared, "Prepared intent was changed during boot commit.");
     }
 
     private static void StorageFailureBlocks()

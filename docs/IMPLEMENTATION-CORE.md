@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** The 78-check Core/persistence baseline passed in GitHub Actions using .NET SDK 10.0.404. Seven additional coordinator resilience checks are now committed (86 checks total); their CI execution and development-workstation verification remain pending. The exact SDK patch is not pinned until checked on the development workstation.
+**Status:** Core and all 86 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

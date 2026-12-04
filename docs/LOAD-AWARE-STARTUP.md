@@ -33,7 +33,7 @@ These are proposed defaults, not universal performance limits. They must be conf
 
 A snapshot is immutable and contains at least:
 
-- `CpuPercent`: nullable percentage;
+- `CpuUtilityPercent`: nullable percentage;
 - `DiskQueueLength`: nullable queue metric;
 - `ObservedAtUtc`: UTC timestamp;
 - `Duration`: monotonic sample acquisition duration;
@@ -77,7 +77,7 @@ If load remains above threshold until `MaxLoadWaitSeconds`, the start candidate 
 
 If one or more required metrics are Unknown, the controller records the reason and defers load-gated start actions. It may continue read-only monitoring and schedule independent components whose policies do not require a start action. It must not interpret Unknown as zero or as permission to bypass the gate.
 
-A future configuration may explicitly allow a bounded fixed-delay fallback, but that would weaken the safety gate and therefore requires a separate design decision and explicit approval. It is not part of this baseline.
+There is no fixed-delay bypass in this baseline. When the load deadline expires or a required metric is Unknown, the component enters the orchestration state DeferredByLoad. Emit a Telegram notification when Telegram is enabled and NotifyOnLoadDeferral=true; notification delivery is queued and must never block monitoring. Continue observing already-running components and scheduling independent candidates.
 
 ## 7. Dependency-aware scheduling
 
@@ -87,12 +87,16 @@ The dependency graph remains authoritative:
 - Independent graph branches continue to be observed and scheduled.
 - A blocked or deferred component does not stall unrelated components.
 - Start candidates are selected from currently eligible nodes; the scheduler may serialize heavy starts globally to avoid concurrent startup spikes.
-- The first implementation should use one coordinated scheduler and one global start slot. Parallel starts are not assumed safe.
+- The first implementation uses one coordinated scheduler and one global start slot. Parallel starts are not assumed safe.
 - A component is not considered Ready until its own required readiness probes pass, regardless of load state.
 
 The controller must distinguish a component that is waiting for dependencies from one that is waiting for host load, so status and Telegram diagnostics explain the actual blocker.
 
 ## 8. Performance-counter safety
+
+The initial CPU candidate is Processor Information / % Processor Utility / _Total, subject to on-host validation. The initial disk candidate is PhysicalDisk / Current Disk Queue Length / _Total, also subject to validation. Do not assume these counters exist or that _Total represents the storage device that is actually limiting the workload.
+
+PerformanceCounter.NextValue may require an initial warm-up read to establish a baseline. The implementation must discard the first CPU sample (or otherwise follow the API's documented sampling semantics) and must never treat its initial zero as proof of low load. A valid stability window consists of the required number of subsequent time-separated samples. The supplied illustrative loop that returns on the first bad/unknown sample is insufficient by itself: the scheduler must continue sampling until the full window is satisfied or the MaxLoadWaitSeconds deadline expires, resetting the consecutive-good count on every bad/unknown sample.
 
 - Prefer documented Windows performance-counter APIs and verify exact category, counter, and instance names on the target host.
 - Keep sampling bounded and lightweight.

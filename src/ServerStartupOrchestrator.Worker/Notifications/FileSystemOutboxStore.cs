@@ -41,16 +41,29 @@ public sealed class FileSystemOutboxStore
         cancellationToken.ThrowIfCancellationRequested();
 
         var safeEvent = item with { Reason = DiagnosticSecretRedactor.Redact(item.Reason) };
-        var envelope = new OutboxEnvelope(1, safeEvent, DateTimeOffset.UtcNow);
-        var timestamp = safeEvent.OccurredAtUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'",
-            System.Globalization.CultureInfo.InvariantCulture);
-        var fileName = $"{timestamp}_{safeEvent.EventId:N}.json";
-
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         string? temporaryPath = null;
         try
         {
             Directory.CreateDirectory(_directory);
+            var createdAtUtc = DateTimeOffset.UtcNow;
+            long sequence = 0;
+            var existingFiles = GetQueueFiles();
+            if (existingFiles.Length > 0 && TryParseFileOrder(existingFiles[^1], out var lastTimestamp, out var lastSequence))
+            {
+                var currentMilliseconds = createdAtUtc.UtcDateTime.Ticks / TimeSpan.TicksPerMillisecond;
+                var lastMilliseconds = lastTimestamp.Ticks / TimeSpan.TicksPerMillisecond;
+                if (currentMilliseconds <= lastMilliseconds)
+                {
+                    createdAtUtc = new DateTimeOffset(lastTimestamp, TimeSpan.Zero);
+                    sequence = checked(lastSequence + 1);
+                }
+            }
+
+            var envelope = new OutboxEnvelope(1, safeEvent, createdAtUtc);
+            var timestamp = createdAtUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'",
+                System.Globalization.CultureInfo.InvariantCulture);
+            var fileName = $"{timestamp}_{sequence:D10}_{safeEvent.EventId:N}.json";
             await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false);
 
             var targetPath = Path.Combine(_directory, fileName);
@@ -201,6 +214,20 @@ public sealed class FileSystemOutboxStore
             .OrderBy(Path.GetFileName, StringComparer.Ordinal)
             .ToArray()
         : [];
+
+    private static bool TryParseFileOrder(string path, out DateTime timestamp, out long sequence)
+    {
+        timestamp = default;
+        sequence = 0;
+        var parts = Path.GetFileName(path).Split('_');
+        return parts.Length >= 3 &&
+               DateTime.TryParseExact(parts[0], "yyyyMMdd'T'HHmmssfff'Z'",
+                   System.Globalization.CultureInfo.InvariantCulture,
+                   System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                   out timestamp) &&
+               long.TryParse(parts[1], System.Globalization.NumberStyles.None,
+                   System.Globalization.CultureInfo.InvariantCulture, out sequence);
+    }
 
     private static bool TryParseFileOrder(string path, out DateTime timestamp, out long sequence)
     {

@@ -99,7 +99,16 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
                 bufferSize: 1,
                 FileOptions.WriteThrough);
 
-            var current = await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            RecoveryStateSnapshot? current;
+            try
+            {
+                current = await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (FileNotFoundException)
+            {
+                current = null;
+            }
+
             var actualGeneration = current?.Generation ?? 0;
             if (actualGeneration != expectedGeneration)
                 throw new RecoveryStateConcurrencyException(expectedGeneration, actualGeneration);

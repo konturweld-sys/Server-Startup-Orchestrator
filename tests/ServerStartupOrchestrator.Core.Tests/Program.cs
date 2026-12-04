@@ -91,7 +91,12 @@ var tests = new (string Name, Action Run)[]
     ("Generation conflict prevents side effect", RecoveryStateCoordinatorTests.All[3].Run),
     ("Restart preserves incident identity and attempt count", RecoveryStateCoordinatorTests.All[4].Run),
     ("Interrupted Issued action resumes observation without replay", RecoveryStateCoordinatorTests.All[5].Run),
-    ("Corrupt storage fails closed", RecoveryStateCoordinatorTests.All[6].Run)
+    ("Corrupt storage fails closed", RecoveryStateCoordinatorTests.All[6].Run),
+    ("Same boot ID and time classify as orchestrator-only restart", RestartClassifierTests.All[0].Run),
+    ("Changed boot with valid marker classifies as planned reboot", RestartClassifierTests.All[1].Run),
+    ("Changed boot without marker classifies as unexpected reboot", RestartClassifierTests.All[2].Run),
+    ("Expired or mismatched marker cannot classify a planned reboot", RestartClassifierTests.All[3].Run),
+    ("Missing baseline or unreliable snapshot blocks automatic actions", RestartClassifierTests.All[4].Run)
 };
 
 var failures = new List<string>();

@@ -20,7 +20,7 @@ public sealed class OrchestratorRuntimeLoop(
     DiagnosticNotificationDispatcher notifications,
     IOrchestratorClock? clock = null,
     int maximumConcurrentObservations = 8,
-    AtomicRuntimeStatusProvider? statusPublisher = null,
+    IRuntimeStatusPublisher? statusPublisher = null,
     IServerLoadProvider? statusLoadProvider = null)
 {
     private readonly OrchestratorConfiguration _configuration =
@@ -41,7 +41,7 @@ public sealed class OrchestratorRuntimeLoop(
     private readonly int _maximumConcurrentObservations = maximumConcurrentObservations >= 1
         ? maximumConcurrentObservations
         : throw new ArgumentOutOfRangeException(nameof(maximumConcurrentObservations));
-    private readonly AtomicRuntimeStatusProvider? _statusPublisher = statusPublisher;
+    private readonly IRuntimeStatusPublisher? _statusPublisher = statusPublisher;
     private readonly IServerLoadProvider? _statusLoadProvider = statusLoadProvider;
     private DateTimeOffset _startedAtUtc;
     private long _tickNumber;
@@ -191,7 +191,9 @@ public sealed class OrchestratorRuntimeLoop(
         foreach (var component in _configuration.Components.Where(item => item.Enabled))
         {
             observations.TryGetValue(component.Id, out var fact);
-            state?.Incidents.TryGetValue(component.Id, out var incident);
+            RecoveryIncidentState? incident = null;
+            if (state is not null)
+                state.Incidents.TryGetValue(component.Id, out incident);
             var service = fact?.ServiceStatus ?? ServiceStatus.Unknown;
             var readiness = fact?.Readiness ?? ReadinessStatus.Unknown;
             var orchestration = incident?.IsCritical == true

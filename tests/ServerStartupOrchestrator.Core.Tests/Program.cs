@@ -130,7 +130,15 @@ var tests = new (string Name, Action Run)[]
     ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[3].Run),
     ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[4].Run),
     ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[5].Run),
-    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run)
+    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run),
+    ("Unauthorized Telegram chat is silently ignored", BotCommandRouterTests.All[0].Run),
+    ("Stale Telegram command is rejected before execution", BotCommandRouterTests.All[1].Run),
+    ("Per-chat command rate limit is enforced", BotCommandRouterTests.All[2].Run),
+    ("Status reads the published snapshot without loading durable state", BotCommandRouterTests.All[3].Run),
+    ("Plan reboot commits marker with the next generation", BotCommandRouterTests.All[4].Run),
+    ("Plan reboot rejects a missing boot baseline", BotCommandRouterTests.All[5].Run),
+    ("Cancel without a marker does not write or increment generation", BotCommandRouterTests.All[6].Run),
+    ("Incident output safely encodes dynamic HTML", BotCommandRouterTests.All[7].Run)
 };
 
 var failures = new List<string>();

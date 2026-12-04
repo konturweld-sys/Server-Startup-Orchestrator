@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core and all 110 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, boot-state atomicity, startup intent reconciliation, dependency gating, storage failures, and generation conflicts. The schema-v2 boot baseline/marker integration, boot reconciliation coordinator, and `StartupReconciliationPipeline` are implemented; development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** The schema-v2 persistence, boot reconciliation, startup intent pipeline, and first platform-neutral `DagLaunchScheduler` implementation are committed. Seven scheduler acceptance scenarios are registered; CI verification for the scheduler increment is pending. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 
@@ -66,7 +66,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (110 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (117 checks registered; latest CI result pending)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -74,7 +74,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/ServiceStatus.cs`
 - `Domain/ServerLoadSnapshot.cs`
 - `Probes/IReadinessProbe.cs`, `ProbeContext.cs`, `ProbeResult.cs`, and `ProbeFailureKind.cs`
-- `Scheduling/LoadGateDecision.cs` and `LoadWindowEvaluator.cs`
+- `Scheduling/LoadGateDecision.cs`, `LoadWindowEvaluator.cs`, `LoadStabilityPolicy.cs`, `IServerLoadProvider.cs`, `IComponentCommandExecutor.cs`, `SchedulingCycleContext.cs`, and `DagLaunchScheduler.cs`
 
 The dependency validator treats required and optional edges as part of one directed graph for cycle detection. Required/optional classification remains available to later orchestration logic; a valid topological order is returned only when the entire graph passes validation.
 
@@ -90,7 +90,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 110 current checks;
+- build Core and execute all 117 current checks;
 - extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
 - then create the Windows Worker Service host project.
 

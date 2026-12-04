@@ -88,7 +88,9 @@ Maintenance is an action-suppression gate. Read-only probes may continue. Do not
 | `RequestTimeoutSeconds` | Integer | `8` | Per-request timeout; allowed 2–30 |
 | `DeliveryAttempts` | Integer | `3` | Attempts per dispatch window; allowed 1–10 |
 | `RetryIntervalSeconds` | Integer | `60` | Delay before retrying queued delivery; allowed 10–3600 |
-| `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Durable notification queue |
+| `RepeatNotificationCooldownMinutes` | Integer | `60` | Suppress identical component/incident state-and-reason notifications until this reminder interval; allowed 0–10080 |
+| `NotificationQueueCapacity` | Integer | `256` | Maximum in-memory Core notification queue size; allowed 16–10000; overflow drops oldest |
+| `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Reserved for the future durable Worker outbox; Core currently uses a bounded in-memory channel |
 
 The token protection scope and provisioning identity remain undecided until the service account is selected. The template intentionally contains no sample ciphertext that could be mistaken for a usable secret. The chat ID is not a password, but it is still deployment-specific configuration and must not be committed.
 
@@ -179,6 +181,8 @@ AdminChatId=
 RequestTimeoutSeconds=8
 DeliveryAttempts=3
 RetryIntervalSeconds=60
+RepeatNotificationCooldownMinutes=60
+NotificationQueueCapacity=256
 QueueDirectory=C:\ProgramData\ServerStartupOrchestrator\Notifications
 
 [Logging]

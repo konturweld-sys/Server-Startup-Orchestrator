@@ -44,6 +44,7 @@ public sealed class DagLaunchScheduler(
 
         var components = context.Components.ToDictionary(c => c.Id, StringComparer.OrdinalIgnoreCase);
         var results = new Dictionary<string, ScheduledComponentResult>(StringComparer.OrdinalIgnoreCase);
+        var diagnostics = new List<SchedulingDiagnosticEvent>();
         var facts = new Dictionary<string, ComponentObservedFact>(context.Observations, StringComparer.OrdinalIgnoreCase);
         var recovery = context.RecoveryState;
 
@@ -65,6 +66,12 @@ public sealed class DagLaunchScheduler(
         foreach (var id in graph.TopologicalOrder)
         {
             var component = components[id];
+            if (!component.Enabled)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Pending, "Component is disabled in configuration.");
+                continue;
+            }
+
             if (!facts.TryGetValue(id, out var fact))
             {
                 results[id] = Result(id, ScheduledComponentStatus.Unknown, "No observation was supplied for this cycle.");
@@ -88,8 +95,9 @@ public sealed class DagLaunchScheduler(
 
             if (component.ActionPolicy == ManagementPolicy.ObserveOnly)
             {
-                results[id] = Result(id, ScheduledComponentStatus.ObserveOnly,
-                    "ActionPolicy is ObserveOnly; status is observed but SCM start is never requested.");
+                const string reason = "ActionPolicy is ObserveOnly; status is observed but SCM start is never requested.";
+                results[id] = Result(id, ScheduledComponentStatus.ObserveOnly, reason);
+                diagnostics.Add(new SchedulingDiagnosticEvent(id, "ObserveOnlyStopped", reason));
                 continue;
             }
 
@@ -108,6 +116,7 @@ public sealed class DagLaunchScheduler(
             }
 
             var blockingParent = component.RequiredDependencies.FirstOrDefault(parent =>
+                context.StartupGate.UnresolvedComponentIds.Contains(parent) ||
                 !facts.TryGetValue(parent, out var parentFact) ||
                 parentFact.ServiceStatus != ServiceStatus.Running ||
                 parentFact.Readiness != ReadinessStatus.Ready ||
@@ -142,13 +151,28 @@ public sealed class DagLaunchScheduler(
                 continue;
             }
 
-            if (recovery.Incidents.TryGetValue(id, out currentIncident) && currentIncident.IsOpen &&
-                currentIncident.LastAttemptUtc is { } lastAttempt &&
-                context.NowUtc - lastAttempt < _attemptPolicy.Cooldown)
+            if (recovery.Incidents.TryGetValue(id, out currentIncident) && currentIncident.IsOpen)
             {
-                results[id] = Result(id, ScheduledComponentStatus.WaitingForRetry,
-                    $"Retry cooldown expires at {lastAttempt + _attemptPolicy.Cooldown:O}.");
-                continue;
+                var retryDecision = RecoveryAttemptEvaluator.Evaluate(currentIncident, _attemptPolicy, context.NowUtc);
+                if (retryDecision is RecoveryAttemptDecision.Critical or RecoveryAttemptDecision.AttemptLimitReached)
+                {
+                    results[id] = Result(id, ScheduledComponentStatus.Critical,
+                        "Automatic launch is suppressed by the persisted retry limit.");
+                    continue;
+                }
+                if (retryDecision == RecoveryAttemptDecision.Cooldown)
+                {
+                    var nextRetry = currentIncident.LastAttemptUtc!.Value + _attemptPolicy.Cooldown;
+                    results[id] = Result(id, ScheduledComponentStatus.WaitingForRetry,
+                        $"Retry cooldown expires at {nextRetry:O}.");
+                    continue;
+                }
+                if (retryDecision is RecoveryAttemptDecision.InvalidState or RecoveryAttemptDecision.AttemptInProgress)
+                {
+                    results[id] = Result(id, ScheduledComponentStatus.Unknown,
+                        $"Persisted recovery state is not launch-eligible: {retryDecision}.");
+                    continue;
+                }
             }
 
             var samples = await _loadProvider.GetWindowAsync(_loadPolicy.Window, cancellationToken)
@@ -159,9 +183,13 @@ public sealed class DagLaunchScheduler(
 
             if (!loadDecision.AllowsStart)
             {
-                results[id] = Result(id, ScheduledComponentStatus.DeferredByLoad,
-                    "Launch deferred: " + loadDecision.Reason);
-                return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands);
+                var reason = "Launch deferred: " + loadDecision.Reason;
+                results[id] = Result(id, ScheduledComponentStatus.DeferredByLoad, reason);
+                diagnostics.Add(new SchedulingDiagnosticEvent(id, "DeferredByLoad", reason));
+                return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands)
+                {
+                    Diagnostics = diagnostics.AsReadOnly()
+                };
             }
 
             var serviceName = component.ServiceName;
@@ -185,10 +213,16 @@ public sealed class DagLaunchScheduler(
 
             results[id] = Result(id, ScheduledComponentStatus.StartIssued,
                 "Start request accepted; durable Issued state was confirmed.");
-            return new SchedulingCycleResult(results, id, loadDecision, true);
+            return new SchedulingCycleResult(results, id, loadDecision, true)
+            {
+                Diagnostics = diagnostics.AsReadOnly()
+            };
         }
 
-        return new SchedulingCycleResult(results, null, null, context.StartupGate.CanExecuteScmCommands);
+        return new SchedulingCycleResult(results, null, null, context.StartupGate.CanExecuteScmCommands)
+        {
+            Diagnostics = diagnostics.AsReadOnly()
+        };
     }
 
     private static ScheduledComponentResult Result(

@@ -72,7 +72,10 @@
 - [x] Implement pure `RestartClassifier`, boot-session models, planned-reboot marker validation, and deterministic unit tests.
 - [x] Persist boot baseline and one-time planned-restart marker atomically with recovery state; implement `BootReconciliationCoordinator` and ordering/gate tests.
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
-- [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
+- [x] Implement `StartupReconciliationPipeline` with read-only component fact observer contract and durable Prepared/Issued intent reconciliation.
+- [x] Require read-after-write verification before opening the SCM gate; propagate unresolved gates to required dependents.
+- [ ] Implement the Windows read-only component fact observer.
+- [ ] Provision Windows service identity/ACLs and integrate the post-gate scheduler with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
 - [ ] Continue independent monitoring after a critical failure.
 

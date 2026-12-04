@@ -15,6 +15,7 @@ using ServerStartupOrchestrator.Worker.Notifications;
 using ServerStartupOrchestrator.Worker.Probes;
 using ServerStartupOrchestrator.Worker.Security;
 using ServerStartupOrchestrator.Worker.Services;
+using Telegram.Bot;
 
 namespace ServerStartupOrchestrator.Worker;
 
@@ -168,10 +169,15 @@ public sealed class OrchestratorWorker(
             if (configuration.Telegram.Enabled)
             {
                 var token = UnprotectBotToken(configuration.Telegram.EncryptedBotToken!);
+                var telegramOptions = new TelegramBotClientOptions(token)
+                {
+                    RetryThreshold = 0,
+                    RetryCount = 1
+                };
+                var telegramClient = new TelegramBotClient(telegramOptions, telegramHttp);
                 telegramSender = new TelegramOutboxSender(
                     outbox,
-                    telegramHttp,
-                    token,
+                    telegramClient,
                     configuration.Telegram.AdminChatId!,
                     TimeSpan.FromSeconds(configuration.Telegram.RequestTimeoutSeconds),
                     loggerFactory.CreateLogger<TelegramOutboxSender>());

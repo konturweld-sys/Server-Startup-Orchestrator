@@ -99,8 +99,8 @@ public static class RecoveryAttemptEvaluator
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.IsOpen || state.AttemptInProgress)
-            throw new InvalidOperationException("Only an open incident without an active start action can be closed.");
+        if (!state.IsOpen)
+            throw new InvalidOperationException("Only an open incident can be closed.");
 
         return RecoveryIncidentState.Closed;
     }

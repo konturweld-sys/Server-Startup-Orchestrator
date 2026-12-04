@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Configuration;
+using ServerStartupOrchestrator.Core.Commands;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Notifications;
 using ServerStartupOrchestrator.Core.Persistence;
@@ -164,6 +166,10 @@ public sealed class OrchestratorWorker(
         };
 
         TelegramOutboxSender? telegramSender = null;
+        TelegramCommandListener? commandListener = null;
+        ITelegramBotClient? telegramClient = null;
+        var statusPublisher = services.GetRequiredService<RuntimeStatusSnapshotProvider>();
+        var orchestratorStartedAtUtc = DateTimeOffset.UtcNow;
         try
         {
             if (configuration.Telegram.Enabled)
@@ -174,7 +180,8 @@ public sealed class OrchestratorWorker(
                     RetryThreshold = 0,
                     RetryCount = 1
                 };
-                var telegramClient = new TelegramBotClient(telegramOptions, telegramHttp);
+                // One client instance is shared by durable notification delivery and interactive polling.
+                telegramClient = new TelegramBotClient(telegramOptions, telegramHttp);
                 telegramSender = new TelegramOutboxSender(
                     outbox,
                     telegramClient,
@@ -184,6 +191,37 @@ public sealed class OrchestratorWorker(
                 await telegramSender.StartAsync(stoppingToken).ConfigureAwait(false);
             }
 
+            if (configuration.Telegram.EnableInteractiveCommands)
+            {
+                if (telegramClient is null ||
+                    !long.TryParse(configuration.Telegram.AdminChatId, NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out var adminChatId))
+                    throw new InvalidOperationException("Interactive Telegram commands require an enabled bot and numeric AdminChatId.");
+
+                var commandOptions = new BotCommandOptions(
+                    adminChatId,
+                    new HashSet<long>(configuration.Telegram.AllowedUserIds),
+                    configuration.Telegram.CommandRateLimitSeconds,
+                    configuration.Telegram.MaxCommandAgeSeconds,
+                    configuration.Telegram.MaxRebootMarkerMinutes,
+                    configuration.General.DryRun,
+                    configuration.General.ActionsEnabled);
+                var commandHandler = new BotCommandRouter(
+                    commandOptions,
+                    statusPublisher,
+                    new RebootMarkerCoordinator(stateStore, configuration.Telegram.MaxRebootMarkerMinutes),
+                    stateStore,
+                    orchestratorStartedAtUtc);
+                commandListener = new TelegramCommandListener(
+                    telegramClient,
+                    commandHandler,
+                    enabled: true,
+                    responseTimeout: TimeSpan.FromSeconds(10),
+                    pollingErrorSink: message => eventLog.TryWriteLifecycle(message, EventLogEntryType.Warning),
+                    loggerFactory.CreateLogger<TelegramCommandListener>());
+                await commandListener.StartAsync(stoppingToken).ConfigureAwait(false);
+            }
+
             var runtime = new OrchestratorRuntimeLoop(
                 configuration,
                 startup,
@@ -191,7 +229,9 @@ public sealed class OrchestratorWorker(
                 observerAndExecutor,
                 recovery,
                 scheduler,
-                dispatcher);
+                dispatcher,
+                statusPublisher: statusPublisher,
+                latestLoadSnapshot: loadProvider.GetLatestSnapshot);
 
             using var samplerCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             var samplerTask = SampleLoadContinuouslyAsync(
@@ -212,6 +252,14 @@ public sealed class OrchestratorWorker(
         }
         finally
         {
+            if (commandListener is not null)
+            {
+                using var listenerStop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await commandListener.StopAsync(listenerStop.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                finally { commandListener.Dispose(); }
+            }
+
             if (telegramSender is not null)
             {
                 using var senderStop = new CancellationTokenSource(TimeSpan.FromSeconds(3));

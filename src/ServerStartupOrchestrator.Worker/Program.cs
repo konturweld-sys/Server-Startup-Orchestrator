@@ -2,10 +2,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Runtime;
+using ServerStartupOrchestrator.Core.Commands;
 using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;
 using ServerStartupOrchestrator.Worker.Boot;
 using ServerStartupOrchestrator.Worker.Load;
+using ServerStartupOrchestrator.Worker.Notifications;
 using ServerStartupOrchestrator.Worker.Probes;
 using ServerStartupOrchestrator.Worker.Services;
 
@@ -15,6 +17,8 @@ builder.Services.AddWindowsService(options =>
     options.ServiceName = "ServerStartupOrchestrator";
 });
 builder.Services.AddSingleton<ISystemBootSnapshotProvider, WindowsBootInfoProvider>();
+builder.Services.AddSingleton<RuntimeStatusSnapshotProvider>();
+builder.Services.AddSingleton<IRuntimeStatusProvider>(services => services.GetRequiredService<RuntimeStatusSnapshotProvider>());
 builder.Services.AddSingleton<IServiceControllerClientFactory, WindowsServiceControllerClientFactory>();
 builder.Services.AddHttpClient("readiness");
 builder.Services.AddSingleton<ReadinessProbeFactory>();
@@ -34,6 +38,20 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");
 
+    var statusProvider = host.Services.GetRequiredService<IRuntimeStatusProvider>();
+    if (!ReferenceEquals(statusProvider, host.Services.GetRequiredService<RuntimeStatusSnapshotProvider>()))
+        throw new InvalidOperationException("Runtime status provider must be registered as a singleton.");
+    if (new RuntimeStatusSnapshotProvider().GetCurrentSnapshot() is not null)
+        throw new InvalidOperationException("A new runtime status provider must start without a published tick.");
+
+    using (var disabledListener = new TelegramCommandListener(
+        null, null, false, TimeSpan.FromSeconds(10), null,
+        host.Services.GetRequiredService<ILogger<TelegramCommandListener>>()))
+    {
+        await disabledListener.StartAsync(CancellationToken.None);
+        await disabledListener.StopAsync(CancellationToken.None);
+    }
+
     if (typeof(OrchestratorRuntimeLoop).Assembly.GetName().Name != "ServerStartupOrchestrator.Core")
         throw new InvalidOperationException("The platform-neutral Core assembly is not referenced.");
 
@@ -49,7 +67,7 @@ if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
     if (samples.Count == 0)
         throw new InvalidOperationException("Windows performance provider did not return a sample or Unknown result.");
 
-    Console.WriteLine("Worker host, Windows boot/load adapters, Windows service adapter, readiness probes, durable Outbox, redaction, quarantine, and Telegram acknowledgement smoke tests passed.");
+    Console.WriteLine("Worker host, Windows boot/load adapters, Windows service adapter, readiness probes, runtime status DI, disabled Telegram listener, durable Outbox, redaction, quarantine, and Telegram acknowledgement smoke tests passed.");
     return;
 }
 

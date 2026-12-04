@@ -24,7 +24,9 @@ public static class IniConfigurationLoader
             [
                 "Enabled", "NotifyOnLoadDeferral", "EncryptedBotToken", "AdminChatId",
                 "RequestTimeoutSeconds", "DeliveryAttempts", "RetryIntervalSeconds", "QueueDirectory",
-                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity"
+                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity",
+                "EnableInteractiveCommands", "AllowedUserIds", "CommandRateLimitSeconds",
+                "MaxCommandAgeSeconds", "MaxRebootMarkerMinutes"
             ],
             ["Logging"] =
             [
@@ -205,6 +207,11 @@ public static class IniConfigurationLoader
         var retry = Integer(section, "RetryIntervalSeconds", 60, 10, 3600, errors);
         var repeatCooldown = Integer(section, "RepeatNotificationCooldownMinutes", 60, 0, 10080, errors);
         var queueCapacity = Integer(section, "NotificationQueueCapacity", 256, 16, 10000, errors);
+        var interactive = Boolean(section, "EnableInteractiveCommands", false, errors);
+        var allowedUsers = LongList(section, "AllowedUserIds", errors);
+        var commandRateLimit = Integer(section, "CommandRateLimitSeconds", 3, 1, 60, errors);
+        var maxCommandAge = Integer(section, "MaxCommandAgeSeconds", 60, 5, 3600, errors);
+        var maxRebootMinutes = Integer(section, "MaxRebootMarkerMinutes", 120, 1, 1440, errors);
         var queue = Text(section, "QueueDirectory",
             @"C:\ProgramData\ServerStartupOrchestrator\Notifications", errors);
 
@@ -212,10 +219,17 @@ public static class IniConfigurationLoader
             errors.Add("[Telegram] EncryptedBotToken is required when Telegram is enabled.");
         if (enabled == true && string.IsNullOrWhiteSpace(chatId))
             errors.Add("[Telegram] AdminChatId is required when Telegram is enabled.");
+        if (interactive == true && enabled != true)
+            errors.Add("[Telegram] EnableInteractiveCommands requires Enabled=true.");
+        if (interactive == true &&
+            (string.IsNullOrWhiteSpace(chatId) ||
+             !long.TryParse(chatId, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)))
+            errors.Add("[Telegram] AdminChatId must be a numeric Telegram chat ID for interactive commands.");
 
         if (enabled is null || notifyLoad is null || timeout is null ||
             attempts is null || retry is null || repeatCooldown is null ||
-            queueCapacity is null || queue is null)
+            queueCapacity is null || interactive is null || commandRateLimit is null ||
+            maxCommandAge is null || maxRebootMinutes is null || queue is null)
             return null;
 
         return new TelegramConfiguration(
@@ -223,7 +237,12 @@ public static class IniConfigurationLoader
             timeout.Value, attempts.Value, retry.Value, queue)
         {
             RepeatNotificationCooldownMinutes = repeatCooldown.Value,
-            NotificationQueueCapacity = queueCapacity.Value
+            NotificationQueueCapacity = queueCapacity.Value,
+            EnableInteractiveCommands = interactive.Value,
+            AllowedUserIds = allowedUsers,
+            CommandRateLimitSeconds = commandRateLimit.Value,
+            MaxCommandAgeSeconds = maxCommandAge.Value,
+            MaxRebootMarkerMinutes = maxRebootMinutes.Value
         };
     }
 
@@ -314,6 +333,28 @@ public static class IniConfigurationLoader
         section.Values.TryGetValue(key, out var raw) && !string.IsNullOrWhiteSpace(raw)
             ? raw
             : null;
+
+    private static IReadOnlyList<long> LongList(IniSection section, string key, List<string> errors)
+    {
+        if (!section.Values.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+            return Array.Empty<long>();
+
+        var values = new List<long>();
+        foreach (var item in raw.Split(',', StringSplitOptions.None).Select(value => value.Trim()))
+        {
+            if (!long.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0)
+            {
+                errors.Add($"[{section.Name}] {key} must contain positive numeric Telegram user IDs.");
+                return Array.Empty<long>();
+            }
+            values.Add(id);
+        }
+
+        if (values.Distinct().Count() != values.Count)
+            errors.Add($"[{section.Name}] {key} contains duplicate items.");
+
+        return values.AsReadOnly();
+    }
 
     private static IReadOnlyList<string> List(IniSection section, string key, List<string> errors)
     {

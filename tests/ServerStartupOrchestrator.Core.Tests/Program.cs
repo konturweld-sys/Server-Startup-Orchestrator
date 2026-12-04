@@ -10,6 +10,7 @@ var tests = new (string Name, Action Run)[]
     ("Unavailable dependency blocks an executing component", DependencyBlocks),
     ("Critical remains monitored while execution is absent", CriticalPersistsWithoutExecution),
     ("External restoration from Critical requires readiness evaluation", CriticalCanRecoverThroughProbe),
+    ("Critical incident remains latched until Healthy", CriticalIncidentRemainsLatched),
     ("Maintenance suppresses normal state projection", MaintenanceWins),
     ("Insufficient load samples do not allow a start", InsufficientLoadWindowDefers),
     ("Unknown load does not allow a start", UnknownLoadDefers),
@@ -77,7 +78,7 @@ static void CriticalPersistsWithoutExecution()
 {
     var result = OrchestrationStateEvaluator.Evaluate(
         OrchestrationState.Critical,
-        Observation(execution: false, readiness: ReadinessStatus.Unknown));
+        Observation(execution: false, readiness: ReadinessStatus.Unknown, criticalIncident: true));
     Equal(OrchestrationState.Critical, result);
 }
 
@@ -85,13 +86,21 @@ static void CriticalCanRecoverThroughProbe()
 {
     var pending = OrchestrationStateEvaluator.Evaluate(
         OrchestrationState.Critical,
-        Observation(execution: true, readiness: ReadinessStatus.Unknown));
+        Observation(execution: true, readiness: ReadinessStatus.Unknown, criticalIncident: true));
     Equal(OrchestrationState.ReadinessUnknown, pending);
 
     var healthy = OrchestrationStateEvaluator.Evaluate(
         OrchestrationState.Critical,
-        Observation(execution: true, readiness: ReadinessStatus.Ready));
+        Observation(execution: true, readiness: ReadinessStatus.Ready, criticalIncident: true));
     Equal(OrchestrationState.Healthy, healthy);
+}
+
+static void CriticalIncidentRemainsLatched()
+{
+    var state = OrchestrationStateEvaluator.Evaluate(
+        OrchestrationState.ReadinessUnknown,
+        Observation(execution: false, readiness: ReadinessStatus.Unknown, criticalIncident: true));
+    Equal(OrchestrationState.Critical, state);
 }
 
 static void MaintenanceWins()
@@ -185,8 +194,9 @@ static OrchestrationObservation Observation(
     ReadinessStatus readiness,
     bool dependenciesReady = true,
     bool maintenance = false,
-    bool actionInProgress = false) =>
-    new(execution, readiness, dependenciesReady, maintenance, actionInProgress);
+    bool actionInProgress = false,
+    bool criticalIncident = false) =>
+    new(execution, readiness, dependenciesReady, maintenance, actionInProgress, criticalIncident);
 
 static void Equal<T>(T expected, T actual)
 {

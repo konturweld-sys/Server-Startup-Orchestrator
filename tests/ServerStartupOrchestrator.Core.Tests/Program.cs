@@ -107,7 +107,13 @@ var tests = new (string Name, Action Run)[]
     ("Orchestrator-only restart preserves future reboot marker", BootReconciliationCoordinatorTests.All[5].Run),
     ("Schema v1 migrates to v2 without changing generation", BootReconciliationCoordinatorTests.All[6].Run),
     ("Missing and corrupt state have distinct load statuses", BootReconciliationCoordinatorTests.All[7].Run),
-    ("Generation conflict aborts boot-state commit", BootReconciliationCoordinatorTests.All[8].Run)
+    ("Generation conflict aborts boot-state commit", BootReconciliationCoordinatorTests.All[8].Run),
+    ("Pipeline confirms Prepared running and ready without SCM re-execution", StartupReconciliationPipelineTests.All[0].Run),
+    ("Pipeline aborts Prepared stopped intent without blind retry", StartupReconciliationPipelineTests.All[1].Run),
+    ("Pipeline latches Critical after exhausted Issued attempt", StartupReconciliationPipelineTests.All[2].Run),
+    ("Pipeline keeps gate closed on Unknown component facts", StartupReconciliationPipelineTests.All[3].Run),
+    ("Pipeline aborts on reconciliation persistence failure", StartupReconciliationPipelineTests.All[4].Run),
+    ("Pipeline keeps first baseline pass observation-only", StartupReconciliationPipelineTests.All[5].Run)
 };
 
 var failures = new List<string>();

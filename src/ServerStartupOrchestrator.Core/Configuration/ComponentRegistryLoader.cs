@@ -110,15 +110,15 @@ public static class ComponentRegistryLoader
                 errors.Add($"[{section.Name}] SqlDatabase requires SqlServer.");
 
             if (probes.Contains("sql-query", StringComparer.OrdinalIgnoreCase) &&
-                (sqlServer is null || sqlDatabase is null))
+                (sqlConnectionString is null && (sqlServer is null || sqlDatabase is null)))
             {
-                errors.Add($"[{section.Name}] ProbeSet includes sql-query and requires SqlServer and SqlDatabase.");
+                errors.Add($"[{section.Name}] ProbeSet includes sql-query and requires SqlConnectionString or SqlServer and SqlDatabase.");
             }
 
             if (probes.Contains("sql-dynamic-port", StringComparer.OrdinalIgnoreCase) &&
-                (sqlServer is null || sqlInstance is null))
+                (sqlConnectionString is null && (sqlServer is null || sqlInstance is null)))
             {
-                errors.Add($"[{section.Name}] ProbeSet includes sql-dynamic-port and requires SqlServer and SqlInstance.");
+                errors.Add($"[{section.Name}] ProbeSet includes sql-dynamic-port and requires SqlConnectionString or SqlServer and SqlInstance.");
             }
 
             var tcpHost = ReadOptionalText(section, "TcpHost");

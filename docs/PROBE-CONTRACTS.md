@@ -149,7 +149,8 @@ The probe aggregate informs, but does not replace, the component state machine:
 | SCM is Running, required readiness is not yet confirmed, and readiness deadline remains | `WaitingForReadiness` |
 | All required probes are Ready and dependencies are Ready | `Ready` |
 | Required probe is NotReady after the readiness evaluation window | `Degraded` |
-| Required probe is Indeterminate | Keep readiness unconfirmed; recheck and report diagnostic uncertainty; do not infer a definitive application failure |
+| Required probe is Indeterminate before the readiness deadline | `WaitingForReadiness`; recheck and report diagnostic uncertainty |
+| Required probe remains Indeterminate after the readiness deadline | `ReadinessUnknown`; continue bounded observation and report uncertainty, without treating it as a confirmed application failure or authorizing recovery |
 | Required dependency is not Ready | `BlockedByDependency` |
 
 The exact transition timing is governed by `docs/STATE-MACHINE.md`. A transient NotReady result during a component's startup grace period must not immediately trigger recovery. A probe timeout must not reset the service-start or application-readiness clocks.

@@ -131,8 +131,15 @@ public sealed class StartupReconciliationPipeline(
                             componentId, intent!.ActionId, RecoveryAttemptOutcome.Unsuccessful,
                             _attemptPolicy, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
                         expectedGeneration = failedSnapshot.Generation;
-                        unresolved.Add(componentId);
-                        diagnostics.Add($"{componentId}: an Issued action was confirmed unsuccessful; retry is deferred to the next watchdog cycle.");
+                        if (failedSnapshot.Incidents[componentId].IsCritical)
+                        {
+                            diagnostics.Add($"{componentId}: the unsuccessful Issued action exhausted the retry policy and the incident is Critical.");
+                        }
+                        else
+                        {
+                            unresolved.Add(componentId);
+                            diagnostics.Add($"{componentId}: an Issued action was confirmed unsuccessful; retry is deferred to the next watchdog cycle.");
+                        }
                         break;
 
                     case IntentReconciliationDecision.KnownStoppedWithoutPendingIntent:
@@ -334,8 +341,15 @@ public sealed class StartupReconciliationPipeline(
                             componentId, intent.ActionId, RecoveryAttemptOutcome.Unsuccessful,
                             _attemptPolicy, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
                         expectedGeneration = failed.Generation;
-                        unresolved.Add(componentId);
-                        diagnostics.Add($"{componentId}: an Issued action was confirmed unsuccessful; retry is deferred to the next watchdog cycle.");
+                        if (failed.Incidents[componentId].IsCritical)
+                        {
+                            diagnostics.Add($"{componentId}: the unsuccessful Issued action exhausted the retry policy and the incident is Critical.");
+                        }
+                        else
+                        {
+                            unresolved.Add(componentId);
+                            diagnostics.Add($"{componentId}: an Issued action was confirmed unsuccessful; retry is deferred to the next watchdog cycle.");
+                        }
                         break;
 
                     case IntentReconciliationDecision.KnownStoppedWithoutPendingIntent:

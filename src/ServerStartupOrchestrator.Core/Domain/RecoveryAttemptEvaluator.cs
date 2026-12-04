@@ -111,6 +111,21 @@ public static class RecoveryAttemptEvaluator
         if (state.AttemptsIssued < 0)
             return false;
 
+        if (state.IsOpen &&
+            (state.IncidentId == Guid.Empty ||
+             state.StartedAtUtc is null ||
+             state.StartedAtUtc.Value.Offset != TimeSpan.Zero))
+        {
+            return false;
+        }
+
+        if (state.StartedAtUtc is { } startedAt &&
+            state.LastAttemptUtc is { } lastAttempt &&
+            lastAttempt < startedAt)
+        {
+            return false;
+        }
+
         if ((state.AttemptsIssued == 0) != (state.LastAttemptUtc is null))
             return false;
 
@@ -122,7 +137,9 @@ public static class RecoveryAttemptEvaluator
             return state.AttemptsIssued == 0 &&
                    !state.IsCritical &&
                    !state.AttemptInProgress &&
-                   state.LastAttemptUtc is null;
+                   state.LastAttemptUtc is null &&
+                   state.IncidentId == Guid.Empty &&
+                   state.StartedAtUtc is null;
         }
 
         if (state.IsCritical && (state.AttemptInProgress || state.AttemptsIssued < policy.MaxAttempts))

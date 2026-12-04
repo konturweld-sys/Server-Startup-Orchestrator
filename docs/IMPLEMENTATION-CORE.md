@@ -1,10 +1,10 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 123 Core checks pass on .NET SDK 10.0.404. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
+**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 124 Core checks pass on .NET SDK 10.0.404. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
 
 ## 1. Project boundaries
 
-- `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, and notification queue/deduplication.
+- `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, all/selected maintenance gating, dry-run/action gating, and notification queue/deduplication.
 - The future Windows Worker project will target `net10.0-windows` and own Windows Service Control Manager, Windows performance counters, DPAPI, and Windows Event Log adapters.
 - Probe implementations remain read-only. Service-control operations belong to a separate action interface and are gated by configuration, maintenance, dependency state, load gate, and explicit authorization.
 - Do not add machine-specific service names, ports, process names, connection strings, or dependencies to the Core assembly.
@@ -66,7 +66,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.\n- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.\n- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (123 checks; latest GitHub Actions run passed).
+- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.\n- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.\n- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (124 checks; latest GitHub Actions run passed).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`

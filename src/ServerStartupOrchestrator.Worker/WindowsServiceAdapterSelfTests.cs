@@ -19,6 +19,7 @@ internal static class WindowsServiceAdapterSelfTests
         await VerifyMissingServiceIsUnknownAsync().ConfigureAwait(false);
         await VerifyStartPolicyAllowListAsync().ConfigureAwait(false);
         await VerifyAmbiguousStartTimeoutAsync().ConfigureAwait(false);
+        await VerifyStartExceptionIsAmbiguousAsync().ConfigureAwait(false);
         await VerifyTcpProbeAsync().ConfigureAwait(false);
         await VerifyHttpProbeAsync().ConfigureAwait(false);
         await VerifyProcessProbeAsync().ConfigureAwait(false);
@@ -80,6 +81,25 @@ internal static class WindowsServiceAdapterSelfTests
         {
             if (fake.StartCount != 1 || fake.DisposeCount != 1)
                 throw new InvalidOperationException("Ambiguous start timeout did not preserve one Start and dispose its handle.");
+        }
+    }
+
+    private static async Task VerifyStartExceptionIsAmbiguousAsync()
+    {
+        var component = Component("authorized-throws", "FakeServiceThrows", ManagementPolicy.StartIfStopped, "service-running");
+        var fake = new FakeControllerFactory(ServiceStatus.Stopped) { ThrowOnStart = true };
+        var observer = new WindowsServiceExecutorAndObserver([component], fake,
+            new ReadinessProbeFactory(fake, new TestHttpClientFactory()));
+        try
+        {
+            await observer.StartServiceAsync("FakeServiceThrows", TimeSpan.FromSeconds(2), CancellationToken.None)
+                .ConfigureAwait(false);
+            throw new InvalidOperationException("An exception from SCM Start must not be reported as success.");
+        }
+        catch (System.TimeoutException)
+        {
+            if (fake.StartCount != 1 || fake.DisposeCount != 1)
+                throw new InvalidOperationException("Ambiguous Start exception did not preserve Prepared semantics or dispose the SCM handle.");
         }
     }
 
@@ -147,6 +167,7 @@ internal static class WindowsServiceAdapterSelfTests
         public int StartCount { get; private set; }
         public int DisposeCount { get; private set; }
         public ServiceStatus StatusAfterStart { get; set; } = ServiceStatus.Running;
+        public bool ThrowOnStart { get; set; }
 
         public IServiceControllerClient Create(string serviceName)
         {
@@ -161,6 +182,8 @@ internal static class WindowsServiceAdapterSelfTests
             public void Start()
             {
                 owner.StartCount++;
+                if (owner.ThrowOnStart)
+                    throw new InvalidOperationException("Simulated transitional SCM Start exception.");
                 _status = owner.StatusAfterStart;
             }
             public void Dispose() => owner.DisposeCount++;

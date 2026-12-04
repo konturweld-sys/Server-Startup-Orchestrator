@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 0 — repository and design baseline, including component state machine, INI contract, component registry, readiness-probe contract, and load-aware startup scheduling.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, and pure load-window evaluator have been committed; build and test verification await confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 
@@ -22,16 +22,18 @@
 
 ## Stage 1 — Safe application skeleton
 
-- [ ] Create solution and Windows Service project.
+- [ ] Verify the development workstation's selected .NET 10 SDK and pin its exact patch in global.json.
+- [x] Create the platform-neutral Core class library and initial domain/probe/load-gate contracts.
+- [ ] Create solution and Windows Worker Service project.
 - [ ] Implement strict INI parser/model and configuration validation.
 - [ ] Implement component registry loading and dependency-graph validation.
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
-- [ ] Implement the documented component state model.
-- [ ] Add unit tests for configuration, component registry, dependency validation, state transitions, and retry accounting.
+- [ ] Implement the documented component state model and transition evaluator.
+- [ ] Add unit tests for configuration, component registry, dependency validation, load-window evaluation, state transitions, and retry accounting.
 
-**Acceptance:** builds cleanly; tests pass; does not install itself or modify any production service.
+**Acceptance:** builds cleanly on the pinned .NET 10 SDK; tests pass; does not install itself or modify any production service.
 
 ## Stage 2 — Read-only monitoring
 

@@ -113,7 +113,7 @@ internal static class WindowsOutboxSelfTests
         var handler = new RateLimitThenSuccessHandler();
         using var client = new HttpClient(handler);
         var telegramClient = new TelegramBotClient(
-            new TelegramBotClientOptions("test-token-never-logged") { RetryThreshold = 0, RetryCount = 1 },
+            new TelegramBotClientOptions("123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk") { RetryThreshold = 0, RetryCount = 1 },
             client);
         var sender = new TelegramOutboxSender(store, telegramClient, "12345",
             TimeSpan.FromSeconds(3), NullLogger<TelegramOutboxSender>.Instance);

@@ -143,17 +143,20 @@ internal static class OrchestratorRuntimeLoopTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var delivered = new List<string>();
+        var firstAttempts = 0;
         var sink = new DelegateSink(async (item, ct) =>
         {
             if (item.ComponentId == "first")
             {
                 entered.TrySetResult();
                 await release.Task.WaitAsync(ct);
+                if (Interlocked.Increment(ref firstAttempts) == 1)
+                    throw new IOException("Simulated transient Telegram failure.");
             }
             delivered.Add(item.ComponentId);
         });
         var dispatcher = new DiagnosticNotificationDispatcher(sink,
-            new DiagnosticNotificationPolicy(TimeSpan.FromMinutes(60), 2, 1, TimeSpan.Zero));
+            new DiagnosticNotificationPolicy(TimeSpan.FromMinutes(60), 2, 2, TimeSpan.Zero));
         var worker = dispatcher.RunAsync(CancellationToken.None);
         Equal(true, dispatcher.TryEnqueue(Event("first", InitialNow)));
         entered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
@@ -165,6 +168,7 @@ internal static class OrchestratorRuntimeLoopTests
         release.TrySetResult();
         dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
         worker.GetAwaiter().GetResult();
+        Equal(2, firstAttempts);
         Equal("first,third,fourth", string.Join(",", delivered));
     }
 

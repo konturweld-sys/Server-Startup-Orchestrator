@@ -68,7 +68,11 @@ public sealed class RestartClassifier
                 "Отсутствуют достоверные или согласованные сведения о текущей либо предыдущей загрузке ОС.");
         }
 
-        if (previousBaseline is null)\n            return new RestartClassificationResult(RestartKind.InitialBaselineEstablished,\n                "Первичная загрузочная база достоверно установлена.", false, false);\n\n        var sameBootId = string.Equals(
+        if (previousBaseline is null)
+            return new RestartClassificationResult(RestartKind.InitialBaselineEstablished,
+                "Первичная загрузочная база достоверно установлена.", false, false);
+
+        var sameBootId = string.Equals(
             current.CurrentBootId.Trim(),
             previousBaseline.LastKnownBootId.Trim(),
             StringComparison.OrdinalIgnoreCase);
@@ -95,7 +99,8 @@ public sealed class RestartClassifier
                 StringComparison.OrdinalIgnoreCase) &&
             IsUtc(marker.CreatedAtUtc) &&
             IsUtc(marker.ExpiresAtUtc) &&
-            marker.CreatedAtUtc >= previousBaseline.RecordedAtUtc &&\n            current.CurrentUtcNow >= marker.CreatedAtUtc &&
+            marker.CreatedAtUtc >= previousBaseline.RecordedAtUtc &&
+            current.CurrentUtcNow >= marker.CreatedAtUtc &&
             marker.ExpiresAtUtc > marker.CreatedAtUtc &&
             current.CurrentUtcNow <= marker.ExpiresAtUtc;
 

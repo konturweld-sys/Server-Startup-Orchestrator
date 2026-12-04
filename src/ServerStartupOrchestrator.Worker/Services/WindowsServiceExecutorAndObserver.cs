@@ -121,8 +121,8 @@ public sealed class WindowsServiceExecutorAndObserver : IComponentFactObserver, 
             controller.Start();
             startWasInvoked = true;
 
-            var deadline = _timeProvider.GetTimestamp() + timeout;
-            while (_timeProvider.GetTimestamp() < deadline)
+            var waitStarted = _timeProvider.GetTimestamp();
+            while (_timeProvider.GetElapsedTime(waitStarted) < timeout)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (controller.Status == ServiceStatus.Running)

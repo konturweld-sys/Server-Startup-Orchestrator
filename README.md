@@ -12,7 +12,7 @@ The project repository is the authoritative place for all source code, specifica
 
 - Run the orchestrator as a dedicated, continuously running Windows service.
 - Check application readiness, not only Windows service state.
-- Use explicit `Ready`, `NotReady`, and `Indeterminate` probe outcomes; uncertainty must never be treated as success.
+- Use explicit `Ready`, `NotReady`, and `Unknown` probe outcomes; uncertainty must never be treated as success.
 - Respect component dependencies and recover components independently.
 - Limit recovery to three attempts, then record a critical failure and continue monitoring independent components.
 - Notify the administrator through a dedicated Telegram bot first, then write to the Windows Event Log and the orchestrator's own log.

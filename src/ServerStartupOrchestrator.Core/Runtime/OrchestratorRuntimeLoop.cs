@@ -78,7 +78,6 @@ public sealed class OrchestratorRuntimeLoop(
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     gate = CloseGateForStorageFailure(gate, exception, "RecoveryStateLoadFailed");
-                    PublishGateEvent(gate);
                 }
 
                 if (snapshot is not null)
@@ -97,7 +96,6 @@ public sealed class OrchestratorRuntimeLoop(
             catch (Exception exception)
             {
                 gate = CloseGateForStorageFailure(gate, exception, "WatchdogCycleFailed");
-                PublishGateEvent(gate);
             }
 
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
@@ -207,12 +205,12 @@ public sealed class OrchestratorRuntimeLoop(
     private StartupGateState GetExecutionGate(StartupGateState gate)
     {
         if (!_configuration.General.Enabled)
-            return gate with { CanExecuteScmCommands = false, SummaryReason = "Orchestrator is disabled by configuration." };
+            return gate with { CanExecuteScmCommands = false, SummaryReason = "Orchestrator is disabled by configuration. " + gate.SummaryReason };
         if (_configuration.General.DryRun || !_configuration.General.ActionsEnabled)
             return gate with
             {
                 CanExecuteScmCommands = false,
-                SummaryReason = "SCM commands are disabled by configuration (DryRun=true or ActionsEnabled=false)."
+                SummaryReason = "SCM commands are disabled by configuration (DryRun=true or ActionsEnabled=false). " + gate.SummaryReason
             };
         return gate;
     }

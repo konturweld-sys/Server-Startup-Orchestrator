@@ -32,6 +32,10 @@ public static class BotCommandRouterTests
             CancellationToken.None).AsTask().GetAwaiter().GetResult();
 
         Equal(false, response.ShouldReply);
+        var unauthorizedUser = router.HandleAsync(
+            new IncomingBotCommand(-100, 999, "/plan-reboot 5", Start),
+            CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Equal(false, unauthorizedUser.ShouldReply);
         Equal(0, store.SaveCount);
         Equal(1L, store.Snapshot!.Generation);
     }
@@ -97,6 +101,12 @@ public static class BotCommandRouterTests
         Equal(Start.AddMinutes(16), result.Snapshot.ActiveRebootMarker.ExpiresAtUtc);
         Equal(true, RecoveryStateSnapshotValidator.Validate(result.Snapshot).IsValid);
         Equal(1, store.SaveCount);
+
+        var overLimit = coordinator.ScheduleAsync(121, 120, "too long", CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+        Equal(false, overLimit.Succeeded);
+        Equal(1, store.SaveCount);
+        Equal(2L, store.Snapshot!.Generation);
     }
 
     private static void PlanRebootRequiresBootBaseline()

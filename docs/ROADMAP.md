@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 63 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 58 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 

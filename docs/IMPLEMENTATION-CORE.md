@@ -84,7 +84,7 @@ INI syntax parsing, typed semantic validation, and component-section registry lo
 
 The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, runtime ACL enforcement, and SCM adapter integration are implemented. Final service identity provisioning, deployment backup/retention policy, and target-server verification remain pending.
 
-Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The Core notification channels remain bounded in-memory queues; the Worker consumer commits events to the durable filesystem Outbox before network delivery. Critical events use a non-dropping priority channel in Core and are not evicted by the Outbox soft capacity limit. Windows observation, allowlisted service-control execution, Windows load sampling, and readiness probes are implemented in Worker. Durable notification delivery, sink adapters, DPAPI provisioning, and complete Core runtime composition remain host responsibilities.
+Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The Core notification channels remain bounded in-memory queues; the Worker consumer commits events to the durable filesystem Outbox before network delivery. Critical events use a non-dropping priority channel in Core and are not evicted by the Outbox soft capacity limit. Windows observation, allowlisted service-control execution, Windows load sampling, readiness probes, NTFS ACL enforcement, DPAPI token unprotection, Windows Event Log reporting, Telegram delivery, and complete Worker runtime composition are implemented. Final service identity provisioning and target-server validation remain operational tasks.
 
 These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
 
@@ -93,6 +93,6 @@ These files are committed and were compiled/tested by GitHub Actions with .NET S
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json after workstation verification;
 - retain the 125/125 Core CI acceptance gate;
-- continue Stage 5.4 with durable notification outbox, Telegram/Event Log sinks, configuration loading, and full Worker runtime composition.
+- Stage 5.4 code is complete and CI-verified. Continue with Stage 6 ObserveOnly validation on the target Windows Server 2025 host after the service identity and DPAPI token are provisioned.
 
 No production host changes or service installation are part of this stage.

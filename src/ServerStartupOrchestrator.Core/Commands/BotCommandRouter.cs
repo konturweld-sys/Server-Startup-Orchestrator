@@ -333,9 +333,10 @@ public sealed class BotCommandRouter(
         if (snapshot is null)
             return "Оркестратор запускается, первый такт наблюдения ещё не завершён.";
 
-        var load = snapshot.CurrentLoad?.IsKnown == true
-            ? $"CPU {snapshot.CurrentLoad.CpuUtilityPercent!.Value.ToString("0.0", CultureInfo.InvariantCulture)}%, " +
-              $"очередь диска {snapshot.CurrentLoad.DiskQueueLength!.Value.ToString("0.00", CultureInfo.InvariantCulture)}"
+        var currentLoad = snapshot.CurrentLoad;
+        var load = currentLoad is { IsKnown: true }
+            ? $"CPU {currentLoad.CpuUtilityPercent!.Value.ToString("0.0", CultureInfo.InvariantCulture)}%, " +
+              $"очередь диска {currentLoad.DiskQueueLength!.Value.ToString("0.00", CultureInfo.InvariantCulture)}"
             : "CPU Unknown, очередь диска Unknown";
         var gate = snapshot.GateState.CanExecuteScmCommands ? "OPEN" : "CLOSED";
         var lines = new List<string>

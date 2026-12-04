@@ -9,7 +9,8 @@ public sealed record SchedulingCycleContext(
     IReadOnlyList<ComponentConfiguration> Components,
     IReadOnlyDictionary<string, ComponentObservedFact> Observations,
     RecoveryStateSnapshot RecoveryState,
-    DateTimeOffset NowUtc);
+    DateTimeOffset NowUtc,
+    int DefaultServiceStartTimeoutSeconds = 120);
 
 public enum ScheduledComponentStatus
 {

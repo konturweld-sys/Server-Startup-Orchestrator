@@ -152,6 +152,12 @@ public sealed class StartupReconciliationPipeline(
             }
         }
 
+        if (persistenceFailed)
+        {
+            foreach (var id in componentIds)
+                unresolved.Add(id);
+        }
+
         // An unresolved prerequisite also gates every transitive dependent.
         var changed = true;
         while (changed)

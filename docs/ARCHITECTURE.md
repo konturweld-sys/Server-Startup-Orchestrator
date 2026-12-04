@@ -24,7 +24,7 @@ The INI parser must implement the strict rules in `docs/INI-CONFIGURATION.md`. A
 
 ## 3. Control loop
 
-`OrchestratorRuntimeLoop` is the single Core lifecycle coordinator. It waits the configured initial stabilization interval once, obtains one reliable OS boot snapshot, and runs `StartupReconciliationPipeline` once. Each watchdog cycle then collects bounded component observations, retries only unresolved startup reconciliation without rewriting the boot baseline, loads validated recovery state, and invokes `DagLaunchScheduler`.
+`OrchestratorRuntimeLoop` is the single Core lifecycle coordinator. It waits the configured initial stabilization interval once, obtains one reliable OS boot snapshot, and runs `StartupReconciliationPipeline` once. Each watchdog cycle then collects bounded component observations, retries only unresolved startup reconciliation and any scheduler-issued pending action using those same cycle facts (without rewriting the boot baseline), loads validated recovery state, and invokes `DagLaunchScheduler`.
 
 Observation concurrency is bounded; each component observation is wrapped in its configured readiness timeout and stale/future-dated facts become Unknown. The service-start timeout is passed through the scheduler command contract. The cycle uses a monotonic clock: if a 30-second cycle consumes 12 seconds, the loop waits the remaining 18 seconds. Missed intervals are skipped without accumulating schedule drift. Cancellation propagates through observation, persistence, and action boundaries; a durable `Prepared` intent remains available for reconciliation if shutdown interrupts an ambiguous command boundary.
 

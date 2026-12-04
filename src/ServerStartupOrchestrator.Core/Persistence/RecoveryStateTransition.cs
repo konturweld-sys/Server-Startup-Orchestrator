@@ -24,6 +24,8 @@ public static class RecoveryStateTransition
             throw new ArgumentException("Component ID must use lowercase kebab-case.", nameof(componentId));
         if (actionId == Guid.Empty)
             throw new ArgumentException("Action ID cannot be empty.", nameof(actionId));
+        if (snapshot.PendingActions.Values.Any(intent => intent.ActionId == actionId))
+            throw new InvalidOperationException($"Action ID '{actionId}' is already pending.");
         if (snapshot.PendingActions.ContainsKey(componentId))
             throw new InvalidOperationException($"Component '{componentId}' already has a pending action.");
 

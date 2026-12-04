@@ -1,0 +1,181 @@
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+using ServerStartupOrchestrator.Core.Notifications;
+using ServerStartupOrchestrator.Worker.Notifications;
+
+namespace ServerStartupOrchestrator.Worker;
+
+internal static class WindowsOutboxSelfTests
+{
+    public static async Task RunAsync()
+    {
+        await VerifyDurableFifoAndRedactionAsync().ConfigureAwait(false);
+        await VerifyCriticalCapacityPriorityAsync().ConfigureAwait(false);
+        await VerifyCorruptRecordQuarantineAsync().ConfigureAwait(false);
+        await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task VerifyDurableFifoAndRedactionAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new FileSystemOutboxStore(temp.Path, maximumFiles: 10);
+        var first = Event("first", OrchestratorEventSeverity.Information, "first");
+        var second = Event("second", OrchestratorEventSeverity.Warning, "Password=super secret; Pwd=other-secret");
+        var third = Event("third", OrchestratorEventSeverity.Critical,
+            "BotToken=123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk");
+
+        await store.EnqueueAsync(first, CancellationToken.None).ConfigureAwait(false);
+        await store.EnqueueAsync(second, CancellationToken.None).ConfigureAwait(false);
+        await store.EnqueueAsync(third, CancellationToken.None).ConfigureAwait(false);
+
+        if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 3)
+            throw new InvalidOperationException("Outbox did not persist all test events.");
+
+        var files = Directory.GetFiles(temp.Path, "*.json");
+        var allJson = string.Join("\n", files.Select(File.ReadAllText));
+        if (allJson.Contains("super secret", StringComparison.Ordinal) ||
+            allJson.Contains("other-secret", StringComparison.Ordinal) ||
+            allJson.Contains("123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk", StringComparison.Ordinal))
+            throw new InvalidOperationException("A diagnostic secret was written to the Outbox.");
+
+        var oldest = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (oldest?.Event.EventId != first.EventId)
+            throw new InvalidOperationException("Outbox FIFO order is incorrect.");
+
+        // A failed delivery does not acknowledge or remove the record.
+        var same = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (same?.FileName != oldest.FileName)
+            throw new InvalidOperationException("An unacknowledged Outbox record was removed.");
+
+        await store.AcknowledgeDeliveredAsync(oldest.FileName, CancellationToken.None).ConfigureAwait(false);
+        var next = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (next?.Event.EventId != second.EventId)
+            throw new InvalidOperationException("Outbox did not advance to the next FIFO record after acknowledgement.");
+    }
+
+    private static async Task VerifyCriticalCapacityPriorityAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new FileSystemOutboxStore(temp.Path, maximumFiles: 1);
+        await store.EnqueueAsync(Event("critical-1", OrchestratorEventSeverity.Critical, "one"),
+            CancellationToken.None).ConfigureAwait(false);
+        await store.EnqueueAsync(Event("critical-2", OrchestratorEventSeverity.Critical, "two"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 2)
+            throw new InvalidOperationException("Critical events must not be evicted to satisfy the soft Outbox cap.");
+
+        using var secondTemp = new TemporaryDirectory();
+        var bounded = new FileSystemOutboxStore(secondTemp.Path, maximumFiles: 2);
+        var oldInfo = Event("old-info", OrchestratorEventSeverity.Information, "old");
+        var warning = Event("warning", OrchestratorEventSeverity.Warning, "warning");
+        var critical = Event("critical", OrchestratorEventSeverity.Critical, "critical");
+        await bounded.EnqueueAsync(oldInfo, CancellationToken.None).ConfigureAwait(false);
+        await bounded.EnqueueAsync(warning, CancellationToken.None).ConfigureAwait(false);
+        await bounded.EnqueueAsync(critical, CancellationToken.None).ConfigureAwait(false);
+        var remaining = new List<Guid>();
+        while (await bounded.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false) is { } record)
+        {
+            remaining.Add(record.Event.EventId);
+            await bounded.AcknowledgeDeliveredAsync(record.FileName, CancellationToken.None).ConfigureAwait(false);
+        }
+        if (remaining.Contains(oldInfo.EventId) || !remaining.Contains(critical.EventId))
+            throw new InvalidOperationException("Outbox capacity policy did not evict the oldest non-critical event first.");
+    }
+
+    private static async Task VerifyCorruptRecordQuarantineAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var reports = new List<string>();
+        var store = new FileSystemOutboxStore(temp.Path, corruptionReporter: reports.Add);
+        Directory.CreateDirectory(temp.Path);
+        var corruptPath = Path.Combine(temp.Path, "00000000T000000000Z_0000000000_00000000000000000000000000000000.json");
+        await File.WriteAllTextAsync(corruptPath, "{ not-json").ConfigureAwait(false);
+
+        var record = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (record is not null || File.Exists(corruptPath) ||
+            !Directory.Exists(Path.Combine(temp.Path, "Corrupted")) || reports.Count != 1)
+            throw new InvalidOperationException("Corrupt Outbox record was not quarantined and reported.");
+    }
+
+    private static async Task VerifyTelegramAcknowledgementAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new FileSystemOutboxStore(temp.Path);
+        await store.EnqueueAsync(Event("telegram-test", OrchestratorEventSeverity.Critical, "safe message"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var handler = new RateLimitThenSuccessHandler();
+        using var client = new HttpClient(handler);
+        var sender = new TelegramOutboxSender(store, client, "test-token-never-logged", "12345",
+            TimeSpan.FromSeconds(3), NullLogger<TelegramOutboxSender>.Instance);
+
+        await sender.StartAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await handler.FirstRequest.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 1)
+                throw new InvalidOperationException("Telegram failure incorrectly acknowledged the Outbox record.");
+
+            await handler.SecondRequest.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+            while (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 0 &&
+                   DateTimeOffset.UtcNow < deadline)
+                await Task.Delay(50).ConfigureAwait(false);
+
+            if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 0)
+                throw new InvalidOperationException("Confirmed Telegram delivery did not acknowledge the Outbox record.");
+        }
+        finally
+        {
+            await sender.StopAsync(CancellationTokenSource.CreateLinkedTokenSource(
+                new CancellationTokenSource(TimeSpan.FromSeconds(2)).Token).Token).ConfigureAwait(false);
+        }
+    }
+
+    private static OrchestratorEvent Event(string id, OrchestratorEventSeverity severity, string reason) =>
+        new(Guid.NewGuid(), DateTimeOffset.UtcNow, id, null, "SmokeTest", "Test", reason, severity);
+
+    private sealed class RateLimitThenSuccessHandler : HttpMessageHandler
+    {
+        private int _calls;
+        public TaskCompletionSource FirstRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource SecondRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var call = Interlocked.Increment(ref _calls);
+            if (call == 1)
+            {
+                FirstRequest.TrySetResult();
+                return Task.FromResult(new HttpResponseMessage((HttpStatusCode)429)
+                {
+                    Content = new StringContent("{\"ok\":false,\"parameters\":{\"retry_after\":1}}")
+                });
+            }
+
+            SecondRequest.TrySetResult();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true,\"result\":{}}")
+            });
+        }
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sso-outbox-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+                Directory.Delete(Path, recursive: true);
+        }
+    }
+}

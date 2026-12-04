@@ -123,6 +123,7 @@ var tests = new (string Name, Action Run)[]
     ("Unknown or excessive load defers without timeout force-start", DagLaunchSchedulerTests.All[4].Run),
     ("High load does not degrade an already healthy parent", DagLaunchSchedulerTests.All[5].Run),
     ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run),
+    ("Selected maintenance pauses only selected components", DagLaunchSchedulerTests.All[7].Run),
     ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", OrchestratorRuntimeLoopTests.All[0].Run),
     ("Runtime retries unresolved startup component and unblocks its dependent", OrchestratorRuntimeLoopTests.All[1].Run),
     ("Storage corruption during watchdog closes SCM gate and emits Critical event", OrchestratorRuntimeLoopTests.All[2].Run),

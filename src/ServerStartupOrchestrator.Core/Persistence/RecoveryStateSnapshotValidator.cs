@@ -1,0 +1,141 @@
+using ServerStartupOrchestrator.Core.Domain;
+
+namespace ServerStartupOrchestrator.Core.Persistence;
+
+/// <summary>
+/// Validates persisted state before it is allowed to influence recovery actions.
+/// Invalid or incompatible state must fail closed.
+/// </summary>
+public static class RecoveryStateSnapshotValidator
+{
+    public static RecoveryStateSnapshotValidationResult Validate(RecoveryStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var errors = new List<string>();
+
+        if (snapshot.SchemaVersion != RecoveryStateSnapshot.CurrentSchemaVersion)
+            errors.Add($"Unsupported recovery-state schema version '{snapshot.SchemaVersion}'.");
+
+        if (snapshot.Generation < 0)
+            errors.Add("Recovery-state generation cannot be negative.");
+
+        if (snapshot.SavedAtUtc.Offset != TimeSpan.Zero)
+            errors.Add("Recovery-state saved timestamp must be UTC.");
+
+        foreach (var (componentId, incident) in snapshot.Incidents)
+        {
+            if (!IsValidComponentId(componentId))
+                errors.Add($"Recovery-state incident key '{componentId}' is not a valid component ID.");
+
+            if (incident is null)
+            {
+                errors.Add($"Recovery-state incident '{componentId}' is null.");
+                continue;
+            }
+
+            if (incident.AttemptsIssued < 0)
+                errors.Add($"Recovery-state incident '{componentId}' has a negative attempt count.");
+
+            if ((incident.AttemptsIssued == 0) != (incident.LastAttemptUtc is null))
+                errors.Add($"Recovery-state incident '{componentId}' has an inconsistent last-attempt timestamp.");
+
+            if (incident.LastAttemptUtc is { Offset: var offset } && offset != TimeSpan.Zero)
+                errors.Add($"Recovery-state incident '{componentId}' last-attempt timestamp must be UTC.");
+
+            if (!incident.IsOpen &&
+                (incident.AttemptsIssued != 0 || incident.IsCritical ||
+                 incident.AttemptInProgress || incident.LastAttemptUtc is not null))
+            {
+                errors.Add($"Closed recovery-state incident '{componentId}' contains active recovery data.");
+            }
+
+            if (incident.IsCritical &&
+                (!incident.IsOpen || incident.AttemptInProgress || incident.AttemptsIssued == 0))
+            {
+                errors.Add($"Critical recovery-state incident '{componentId}' is inconsistent.");
+            }
+
+            if (incident.AttemptInProgress &&
+                (!incident.IsOpen || incident.AttemptsIssued == 0 || incident.LastAttemptUtc is null))
+            {
+                errors.Add($"Recovery-state incident '{componentId}' has an invalid in-progress attempt.");
+            }
+        }
+
+        var actionIds = new HashSet<Guid>();
+        foreach (var (componentId, intent) in snapshot.PendingActions)
+        {
+            if (!IsValidComponentId(componentId))
+                errors.Add($"Pending action key '{componentId}' is not a valid component ID.");
+
+            if (intent is null)
+            {
+                errors.Add($"Pending action '{componentId}' is null.");
+                continue;
+            }
+
+            if (!string.Equals(componentId, intent.ComponentId, StringComparison.OrdinalIgnoreCase))
+                errors.Add($"Pending action key '{componentId}' does not match its component ID.");
+
+            if (intent.ActionId == Guid.Empty || !actionIds.Add(intent.ActionId))
+                errors.Add($"Pending action for '{componentId}' has an empty or duplicate action ID.");
+
+            if (intent.PreparedAtUtc.Offset != TimeSpan.Zero)
+                errors.Add($"Pending action for '{componentId}' has a non-UTC preparation timestamp.");
+
+            if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || incident is null || !incident.IsOpen)
+                errors.Add($"Pending action for '{componentId}' has no open incident.");
+
+            switch (intent.Phase)
+            {
+                case RecoveryActionPhase.Prepared:
+                    if (intent.IssuedAtUtc is not null)
+                        errors.Add($"Prepared action for '{componentId}' must not have an issued timestamp.");
+                    if (incident is not null && incident.AttemptInProgress)
+                        errors.Add($"Prepared action for '{componentId}' cannot have a counted attempt in progress.");
+                    break;
+
+                case RecoveryActionPhase.Issued:
+                    if (intent.IssuedAtUtc is null)
+                    {
+                        errors.Add($"Issued action for '{componentId}' must have an issued timestamp.");
+                    }
+                    else if (intent.IssuedAtUtc.Value.Offset != TimeSpan.Zero ||
+                             intent.IssuedAtUtc.Value < intent.PreparedAtUtc)
+                    {
+                        errors.Add($"Issued action for '{componentId}' has an invalid issued timestamp.");
+                    }
+
+                    if (incident is null || !incident.AttemptInProgress)
+                        errors.Add($"Issued action for '{componentId}' must have a counted attempt in progress.");
+                    break;
+
+                default:
+                    errors.Add($"Pending action for '{componentId}' has an unsupported phase.");
+                    break;
+            }
+        }
+
+        return new RecoveryStateSnapshotValidationResult(errors.Count == 0, errors.AsReadOnly());
+    }
+
+    internal static bool IsValidComponentId(string? id)
+    {
+        if (string.IsNullOrEmpty(id) || id[0] == '-' || id[^1] == '-')
+            return false;
+
+        var previousWasSeparator = false;
+        foreach (var character in id)
+        {
+            var separator = character == '-';
+            var validCharacter = character is >= 'a' and <= 'z' or >= '0' and <= '9';
+            if (!separator && !validCharacter)
+                return false;
+            if (separator && previousWasSeparator)
+                return false;
+            previousWasSeparator = separator;
+        }
+
+        return true;
+    }
+}

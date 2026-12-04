@@ -11,7 +11,7 @@
 
 ## 2. Initial domain types
 
-The first Core commit defines:
+The current Core baseline defines:
 - ManagementPolicy: ObserveOnly and StartIfStopped.
 - ReadinessStatus: Unknown, NotReady, Ready.
 - OrchestrationState: Pending, DeferredByLoad, StartingService, ProbingReadiness, Healthy, Degraded, ReadinessUnknown, BlockedByDependency, RecoveryPending, Recovering, Critical, MaintenancePaused.
@@ -20,6 +20,7 @@ The first Core commit defines:
 - IReadinessProbe and immutable ProbeResult contracts.
 - LoadWindowEvaluator: pure evaluation of a complete consecutive sample window.
 - OrchestrationObservation and OrchestrationStateEvaluator: deterministic projection of watchdog observations into orchestration state, including a latched Critical incident.
+- ComponentDependencyDefinition, DependencyGraphValidator, and DependencyGraphValidationResult: strict ID/reference validation, duplicate and self-edge detection, required/optional cycle detection, and deterministic prerequisite-first ordering.
 
 ## 3. Load-window implementation rules
 
@@ -56,7 +57,8 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 ## 7. Current implementation files
 
 - `Domain/OrchestrationObservation.cs` and `Domain/OrchestrationStateEvaluator.cs`
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (16 checks)
+- `Domain/ComponentDependencyDefinition.cs`, `DependencyGraphValidator.cs`, and `DependencyGraphValidationResult.cs`
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (22 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -66,14 +68,16 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Probes/IReadinessProbe.cs`, `ProbeContext.cs`, `ProbeResult.cs`, and `ProbeFailureKind.cs`
 - `Scheduling/LoadGateDecision.cs` and `LoadWindowEvaluator.cs`
 
+The dependency validator treats required and optional edges as part of one directed graph for cycle detection. Required/optional classification remains available to later orchestration logic; a valid topological order is returned only when the entire graph passes validation.
+
 These files are committed but have not yet been compiled or test-executed in the user's development environment.
 
 ## 8. Build and verification gate
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 15 current assertions;
-- extend tests for dependency graph validation, configuration parsing, and retry accounting;
+- build Core and execute all 22 current assertions;
+- extend tests for configuration parsing and retry accounting;
 - then create the Windows Worker Service host project.
 
 No production host changes or service installation are part of this stage.

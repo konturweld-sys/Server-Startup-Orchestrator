@@ -110,3 +110,6 @@ The exact SDK patch is intentionally not pinned until verified on the developmen
 - Stage 5.4 code is complete and CI-verified. Continue with Stage 6 ObserveOnly validation on the target Windows Server 2025 host after the service identity and DPAPI token are provisioned.
 
 No production host changes or service installation are part of this stage.
+
+
+Telegram command-menu entries use underscore aliases `plan_reboot` and `cancel_reboot`, because the Bot API command-name grammar excludes hyphens. The Core router normalizes both aliases and the documented hyphenated forms.

@@ -42,8 +42,8 @@ public sealed class TelegramCommandListener(
             [
                 new BotCommand { Command = "status", Description = "Сводка состояния сервера" },
                 new BotCommand { Command = "incident", Description = "Карточка инцидента по ID" },
-                new BotCommand { Command = "plan-reboot", Description = "Запланировать перезагрузку ОС" },
-                new BotCommand { Command = "cancel-reboot", Description = "Отменить маркер перезагрузки" },
+                new BotCommand { Command = "plan_reboot", Description = "Запланировать перезагрузку ОС" },
+                new BotCommand { Command = "cancel_reboot", Description = "Отменить маркер перезагрузки" },
                 new BotCommand { Command = "help", Description = "Справка по командам" }
             ], cancellationToken: stoppingToken).ConfigureAwait(false);
         }

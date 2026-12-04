@@ -237,3 +237,6 @@ The following optional keys are accepted in `[Telegram]`:
 Interactive mode requires `Enabled=true`, an existing DPAPI-protected `EncryptedBotToken`, and a numeric `AdminChatId`. The token is never accepted in plaintext. `AllowedUserIds` is optional; if empty, the exact administrator chat ID remains the authorization boundary.
 
 The Worker uses Telegram's message timestamp for stale-message checks and drops pending updates when Long Polling starts. `/plan-reboot` and `/cancel-reboot` only update the generation-checked recovery JSON snapshot; they do not issue an OS reboot or call SCM. Interactive responses are sent directly to the initiating chat and are not placed in the notification Outbox.
+
+
+Telegram Bot API command-menu names cannot contain hyphens. The menu therefore registers `plan_reboot` and `cancel_reboot`; the Core router accepts these aliases and normalizes them to the documented `/plan-reboot` and `/cancel-reboot` command names.

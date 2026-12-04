@@ -16,6 +16,7 @@ public static class BotCommandRouterTests
         ("Unauthorized chat is silently ignored", UnauthorizedChatIsIgnored),
         ("Status reads the published snapshot without probing", StatusUsesPublishedSnapshot),
         ("Plan reboot commits marker with next generation", PlanRebootCommitsMarker),
+        ("Plan reboot menu alias with underscore is accepted", PlanRebootMenuAliasIsAccepted),
         ("Plan reboot rejects duration above configured maximum", PlanRebootRejectsMaximumExceeded),
         ("Plan reboot rejects missing boot baseline", PlanRebootRejectsMissingBaseline),
         ("Incident command returns persisted incident details", IncidentCommandReturnsDetails),
@@ -62,6 +63,18 @@ public static class BotCommandRouterTests
         Equal("boot-1", store.Snapshot.ActiveRebootMarker!.ExpectedPreviousBootId);
         Equal(Now.AddMinutes(15), store.Snapshot.ActiveRebootMarker.ExpiresAtUtc);
         Equal("Windows patching", store.Snapshot.ActiveRebootMarker.Reason);
+    }
+
+    private static void PlanRebootMenuAliasIsAccepted()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/plan_reboot 5 maintenance"), CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Equal(false, response.IsError);
+        Equal(1, store.SaveCount);
     }
 
     private static void PlanRebootRejectsMaximumExceeded()

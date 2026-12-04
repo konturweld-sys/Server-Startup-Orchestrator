@@ -101,7 +101,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
         var arguments = separator < 0 ? string.Empty : rawText[(separator + 1)..].Trim();
         var at = token.IndexOf('@');
         if (at >= 0) token = token[..at];
-        var name = token.ToLowerInvariant();
+        var name = token.ToLowerInvariant().Replace('_', '-');
 
         return name switch
         {
@@ -135,12 +135,14 @@ public sealed class BotCommandRouter : IBotCommandHandler
             "<b>Статус оркестратора</b>",
             $"Такт: {snapshot.TickNumber}",
             $"Обновлён UTC: {Encode(snapshot.UpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture))}",
+            $"Запущен UTC: {Encode(snapshot.StartedAtUtc.ToString("O", CultureInfo.InvariantCulture))}",
             $"Нагрузка: {Encode(load)}",
             $"SCM gate: {gate}; перезапуск ОС: {Encode(snapshot.GateState.RestartKind.ToString())}",
             $"Причина gate: {Encode(snapshot.GateState.SummaryReason)}",
+            $"Не разрешены: {Encode(string.Join(", ", snapshot.GateState.UnresolvedComponentIds))}",
             $"Режим: DryRun={snapshot.DryRun}; ActionsEnabled={snapshot.ActionsEnabled}",
             $"BootBaseline: {Encode(snapshot.BootBaseline?.LastKnownBootId ?? "Unknown")}",
-            $"Маркер перезагрузки: {(snapshot.ActiveRebootMarker is null ? "нет" : "активен")}",
+            $"Маркер перезагрузки: {(snapshot.ActiveRebootMarker is null ? "нет" : $"до {snapshot.ActiveRebootMarker.ExpiresAtUtc:O}; причина: {Encode(snapshot.ActiveRebootMarker.Reason)}")}",
             "<b>Компоненты</b>"
         };
 
@@ -192,6 +194,10 @@ public sealed class BotCommandRouter : IBotCommandHandler
             : "нет";
         var outcome = incident.LastActionResolution?.ToString() ?? "нет данных";
         var active = incident.IsOpen ? "открыт" : "закрыт";
+        var runtimeComponent = _statusProvider.GetCurrentSnapshot()?.Components.FirstOrDefault(
+            item => string.Equals(item.Id, componentId, StringComparison.OrdinalIgnoreCase));
+        var diagnostic = runtimeComponent?.DiagnosticReason ?? "Нет свежей диагностики рантайма.";
+        var lastAttempt = incident.LastAttemptUtc?.ToString("O", CultureInfo.InvariantCulture) ?? "нет";
         var text = string.Join("\n",
             "<b>Карточка инцидента</b>",
             $"Компонент: {Encode(componentId)}",
@@ -200,8 +206,10 @@ public sealed class BotCommandRouter : IBotCommandHandler
             $"Начало UTC: {Encode(incident.StartedAtUtc?.ToString("O", CultureInfo.InvariantCulture) ?? "неизвестно")}",
             $"Generation: {state.Generation}",
             $"Попыток Issued: {incident.AttemptsIssued}",
+            $"Последняя попытка UTC: {Encode(lastAttempt)}",
             $"Последний исход сверки: {Encode(outcome)}",
-            $"Pending action: {Encode(pending)}");
+            $"Pending action: {Encode(pending)}",
+            $"Причина блокировки/задержки: {Encode(diagnostic)}");
         return Reply(text);
     }
 
@@ -225,8 +233,8 @@ public sealed class BotCommandRouter : IBotCommandHandler
         "<b>Команды администратора</b>",
         "/status — сводка последнего такта",
         "/incident <id> — карточка инцидента",
-        "/plan-reboot <минуты> [причина] — зарегистрировать плановую перезагрузку",
-        "/cancel-reboot — отменить маркер перезагрузки",
+        "/plan-reboot <минуты> [причина] (меню: /plan_reboot) — зарегистрировать маркер",
+        "/cancel-reboot (меню: /cancel_reboot) — отменить маркер перезагрузки",
         "/help — эта справка",
         $"Режим: DryRun={_options.DryRun}; ActionsEnabled={_options.ActionsEnabled}",
         $"Ограничение: 1 команда за {_options.CommandRateLimitSeconds} сек.; возраст сообщения не более {_options.MaxCommandAgeSeconds} сек.",

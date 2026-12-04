@@ -18,7 +18,13 @@ var tests = new (string Name, Action Run)[]
     ("A complete fresh low-load window allows a start", StableLoadAllowsStart),
     ("Stale load samples are Unknown", StaleLoadIsUnknown),
     ("Future load timestamps are Unknown", FutureLoadIsUnknown),
-    ("Non-monotonic load samples are Unknown", NonMonotonicLoadIsUnknown)
+    ("Non-monotonic load samples are Unknown", NonMonotonicLoadIsUnknown),
+    ("Valid dependency graph returns prerequisite-first order", ValidDependencyGraphOrdersPrerequisitesFirst),
+    ("Unknown dependency reference invalidates graph", UnknownDependencyInvalidatesGraph),
+    ("Required and optional edges are both checked for cycles", OptionalEdgeCycleInvalidatesGraph),
+    ("Component IDs are unique case-insensitively", DuplicateComponentIdInvalidatesGraph),
+    ("Duplicate dependency declarations invalidate graph", DuplicateDependencyInvalidatesGraph),
+    ("Invalid component identifier is rejected", InvalidComponentIdIsRejected)
 };
 
 var failures = new List<string>();
@@ -113,9 +119,7 @@ static void MaintenanceWins()
 
 static void InsufficientLoadWindowDefers()
 {
-    var decision = EvaluateLoad(
-        [Sample(20, 0.2, 0)],
-        requiredSamples: 2);
+    var decision = EvaluateLoad([Sample(20, 0.2, 0)], requiredSamples: 2);
     Equal(LoadGateStatus.InsufficientSamples, decision.Status);
     Equal(false, decision.AllowsStart);
 }
@@ -171,6 +175,76 @@ static void NonMonotonicLoadIsUnknown()
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
 }
+
+static void ValidDependencyGraphOrdersPrerequisitesFirst()
+{
+    var result = DependencyGraphValidator.Validate(
+    [
+        Definition("gitea", required: ["sql-default"]),
+        Definition("onec-cluster-manager", required: ["onec-agent"]),
+        Definition("sql-default"),
+        Definition("onec-agent")
+    ]);
+
+    Equal(true, result.IsValid);
+    Equal(4, result.TopologicalOrder.Count);
+    Equal(true, result.TopologicalOrder.IndexOf("sql-default") < result.TopologicalOrder.IndexOf("gitea"));
+    Equal(true, result.TopologicalOrder.IndexOf("onec-agent") < result.TopologicalOrder.IndexOf("onec-cluster-manager"));
+}
+
+static void UnknownDependencyInvalidatesGraph()
+{
+    var result = DependencyGraphValidator.Validate([Definition("gitea", required: ["missing-sql"])]);
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unknown dependency", StringComparison.OrdinalIgnoreCase)));
+    Equal(0, result.TopologicalOrder.Count);
+}
+
+static void OptionalEdgeCycleInvalidatesGraph()
+{
+    var result = DependencyGraphValidator.Validate(
+    [
+        Definition("alpha", required: ["beta"]),
+        Definition("beta", optional: ["alpha"])
+    ]);
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("cycle", StringComparison.OrdinalIgnoreCase)));
+}
+
+static void DuplicateComponentIdInvalidatesGraph()
+{
+    var result = DependencyGraphValidator.Validate(
+    [
+        Definition("sql-default"),
+        Definition("SQL-DEFAULT")
+    ]);
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("duplicated", StringComparison.OrdinalIgnoreCase)));
+}
+
+static void DuplicateDependencyInvalidatesGraph()
+{
+    var result = DependencyGraphValidator.Validate(
+    [
+        Definition("sql-default"),
+        Definition("gitea", required: ["sql-default"], optional: ["SQL-DEFAULT"])
+    ]);
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("more than once", StringComparison.OrdinalIgnoreCase)));
+}
+
+static void InvalidComponentIdIsRejected()
+{
+    var result = DependencyGraphValidator.Validate([Definition("SQL Default")]);
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("kebab-case", StringComparison.OrdinalIgnoreCase)));
+}
+
+static ComponentDependencyDefinition Definition(
+    string id,
+    string[]? required = null,
+    string[]? optional = null) =>
+    new(id, required ?? [], optional ?? []);
 
 static DateTimeOffset Now => DateTimeOffset.Parse("2026-12-04T12:00:00Z");
 

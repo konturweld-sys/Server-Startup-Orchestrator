@@ -186,6 +186,7 @@ public sealed class DagLaunchScheduler(
                 var reason = "Launch deferred: " + loadDecision.Reason;
                 results[id] = Result(id, ScheduledComponentStatus.DeferredByLoad, reason);
                 diagnostics.Add(new SchedulingDiagnosticEvent(id, "DeferredByLoad", reason));
+                CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, results);
                 return new SchedulingCycleResult(results, null, loadDecision, context.StartupGate.CanExecuteScmCommands)
                 {
                     Diagnostics = diagnostics.AsReadOnly()
@@ -213,6 +214,7 @@ public sealed class DagLaunchScheduler(
 
             results[id] = Result(id, ScheduledComponentStatus.StartIssued,
                 "Start request accepted; durable Issued state was confirmed.");
+            CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, results);
             return new SchedulingCycleResult(results, id, loadDecision, true)
             {
                 Diagnostics = diagnostics.AsReadOnly()
@@ -223,6 +225,85 @@ public sealed class DagLaunchScheduler(
         {
             Diagnostics = diagnostics.AsReadOnly()
         };
+    }
+
+    private static void CompleteObservationProjection(
+        IReadOnlyList<string> order,
+        IReadOnlyDictionary<string, ComponentConfiguration> components,
+        IReadOnlyDictionary<string, ComponentObservedFact> facts,
+        RecoveryStateSnapshot recovery,
+        StartupGateState gate,
+        IDictionary<string, ScheduledComponentResult> results)
+    {
+        foreach (var id in order)
+        {
+            if (results.ContainsKey(id))
+                continue;
+
+            if (!components[id].Enabled)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Pending, "Component is disabled in configuration.");
+                continue;
+            }
+
+            if (!facts.TryGetValue(id, out var fact))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown, "No observation was supplied for this cycle.");
+                continue;
+            }
+
+            if (fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Ready)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Healthy, "Service is Running and readiness is Ready.");
+                continue;
+            }
+
+            if (fact.ServiceStatus == ServiceStatus.Running)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.AwaitingReadiness,
+                    "Service is running; readiness is not yet confirmed. No duplicate Start is issued.");
+                continue;
+            }
+
+            if (components[id].ActionPolicy == ManagementPolicy.ObserveOnly)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.ObserveOnly,
+                    "ActionPolicy is ObserveOnly; component remains observation-only.");
+                continue;
+            }
+
+            if (gate.UnresolvedComponentIds.Contains(id))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown,
+                    "Component remains unresolved by startup reconciliation.");
+                continue;
+            }
+
+            var parent = components[id].RequiredDependencies.FirstOrDefault(parentId =>
+                gate.UnresolvedComponentIds.Contains(parentId) ||
+                !facts.TryGetValue(parentId, out var parentFact) ||
+                parentFact.ServiceStatus != ServiceStatus.Running ||
+                parentFact.Readiness != ReadinessStatus.Ready ||
+                recovery.Incidents.TryGetValue(parentId, out var parentIncident) &&
+                parentIncident.IsOpen && parentIncident.IsCritical);
+
+            if (parent is not null)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
+                    $"Required dependency '{parent}' is not Running and Ready.", parent);
+                continue;
+            }
+
+            if (recovery.Incidents.TryGetValue(id, out var incident) && incident.IsOpen && incident.IsCritical)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Critical,
+                    "Automatic launch is latched off after the configured attempt limit.");
+                continue;
+            }
+
+            results[id] = Result(id, ScheduledComponentStatus.Pending,
+                "Observation completed; the single launch slot for this cycle has already been consumed or deferred.");
+        }
     }
 
     private static ScheduledComponentResult Result(

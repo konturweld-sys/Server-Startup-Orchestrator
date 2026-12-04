@@ -15,7 +15,7 @@ Provide ordered startup, continuous readiness monitoring, and bounded recovery f
 - It starts only components that are stopped and whose prerequisites are ready, subject to the component action policy and global safety gates.
 - A running but not-ready component is rechecked before recovery is considered.
 - A component failure must not trigger a blanket restart of unrelated components.
-- After three unsuccessful recovery attempts, record a critical failure and continue monitoring independent components.
+- After three unsuccessful start attempts, transition the component to Critical, stop automatic start attempts for that incident, and continue Watchdog observations. A manually or independently restored component can return to Healthy after fresh probes.
 - Readiness is determined by the uniform probe contract in `docs/PROBE-CONTRACTS.md`, not by SCM state alone.
 
 ## 3. Recovery policy
@@ -37,16 +37,16 @@ Approved baseline values:
 | Gitea HTTP probe timeout | 5 seconds |
 | Service start timeout | 120 seconds (configurable) |
 | Application-readiness timeout | 120 seconds (configurable, separate from service start timeout) |
-| Recovery attempts | 3 |
+| Maximum unsuccessful start attempts | 3 |
 | Delay between attempts | 30 seconds |
-| Cooldown after exhausted attempts | 300 seconds |
+
 
 Load thresholds and timing values are provisional scheduling defaults and must be validated through read-only observations on the target host. Unknown metrics are not zero. A high or unknown load condition defers the candidate; expiry of the maximum wait does not force a start. See `docs/LOAD-AWARE-STARTUP.md`.
 
 The implementation must distinguish Windows service start timeout from application-readiness timeout. The 120-second value is a starting default, not a guarantee that every application will be ready within that period. Each individual probe has its own hard timeout, which is distinct from both orchestration timers.
 
-When recovery attempts are exhausted:
-1. classify the component as critically unavailable;
+When maximum start attempts are exhausted:
+1. transition the component to Critical and suppress further automatic start attempts for the current incident;
 2. attempt Telegram notification;
 3. write a Windows Event Log event;
 4. write a detailed entry to the orchestrator file log;
@@ -54,7 +54,7 @@ When recovery attempts are exhausted:
 
 If a dependency is unavailable, do not start its dependent component. Recover the dependency first, then re-evaluate dependents.
 
-The orchestrator must not continuously restart a component in a tight loop. Cooldown and retry state must be persisted or otherwise protected against service restarts causing immediate retry storms.
+The orchestrator must not continuously restart a component in a tight loop. Attempt state and Critical status must persist across controller restarts. Critical does not stop Watchdog observations and is not automatically reset by a timer.
 
 For the initial release, `StartIfStopped` is the only proposed automated service-control action. A Running-but-Degraded service is observed and reported; it is not automatically stopped, restarted, or terminated. Every action remains blocked by global dry-run/action gates until separately authorized.
 
@@ -126,7 +126,7 @@ A maintenance/pause mode must be available so that intentional administrator mai
 | SOLIDWORKS Manage Email Server | `EmailServerService` and process | Dependencies and application probe to confirm |
 | Gitea | HTTP `/api/healthz` returns 200; TCP 3000 | `MSSQLSERVER` at `127.0.0.1:1433` |
 
-Each probe must return `Ready`, `NotReady`, or `Indeterminate` according to `docs/PROBE-CONTRACTS.md`. A timeout, access denial, missing diagnostic executable, or invalid response is not Ready and must not be silently interpreted as a definitive application failure. Required probes are aggregated; all required probes must be Ready for aggregate readiness to be Ready. Stale results cannot authorize actions.
+Each probe must return `Ready`, `NotReady`, or `Unknown` according to `docs/PROBE-CONTRACTS.md`. A timeout, access denial, missing diagnostic executable, or invalid response is not Ready and must not be silently interpreted as a definitive application failure. Required probes are aggregated; all required probes must be Ready for aggregate readiness to be Ready. Stale results cannot authorize actions.
 
 The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`. Load sampling and load-gated startup scheduling are defined in `docs/LOAD-AWARE-STARTUP.md`. The uniform result, timeout, cancellation, freshness, aggregation, and acceptance contracts are maintained in `docs/PROBE-CONTRACTS.md`.
 

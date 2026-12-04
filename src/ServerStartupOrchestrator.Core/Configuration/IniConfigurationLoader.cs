@@ -23,7 +23,8 @@ public static class IniConfigurationLoader
             ["Telegram"] =
             [
                 "Enabled", "NotifyOnLoadDeferral", "EncryptedBotToken", "AdminChatId",
-                "RequestTimeoutSeconds", "DeliveryAttempts", "RetryIntervalSeconds", "QueueDirectory"
+                "RequestTimeoutSeconds", "DeliveryAttempts", "RetryIntervalSeconds", "QueueDirectory",
+                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity"
             ],
             ["Logging"] =
             [
@@ -202,6 +203,8 @@ public static class IniConfigurationLoader
         var timeout = Integer(section, "RequestTimeoutSeconds", 8, 2, 30, errors);
         var attempts = Integer(section, "DeliveryAttempts", 3, 1, 10, errors);
         var retry = Integer(section, "RetryIntervalSeconds", 60, 10, 3600, errors);
+        var repeatCooldown = Integer(section, "RepeatNotificationCooldownMinutes", 60, 0, 10080, errors);
+        var queueCapacity = Integer(section, "NotificationQueueCapacity", 256, 16, 10000, errors);
         var queue = Text(section, "QueueDirectory",
             @"C:\ProgramData\ServerStartupOrchestrator\Notifications", errors);
 
@@ -211,12 +214,17 @@ public static class IniConfigurationLoader
             errors.Add("[Telegram] AdminChatId is required when Telegram is enabled.");
 
         if (enabled is null || notifyLoad is null || timeout is null ||
-            attempts is null || retry is null || queue is null)
+            attempts is null || retry is null || repeatCooldown is null ||
+            queueCapacity is null || queue is null)
             return null;
 
         return new TelegramConfiguration(
             enabled.Value, notifyLoad.Value, token, chatId,
-            timeout.Value, attempts.Value, retry.Value, queue);
+            timeout.Value, attempts.Value, retry.Value, queue)
+        {
+            RepeatNotificationCooldownMinutes = repeatCooldown.Value,
+            NotificationQueueCapacity = queueCapacity.Value
+        };
     }
 
     private static LoggingConfiguration? ReadLogging(IniSection? section, List<string> errors)

@@ -1,6 +1,7 @@
 using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Scheduling;
+using ServerStartupOrchestrator.Core.Persistence;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -62,7 +63,19 @@ var tests = new (string Name, Action Run)[]
     ("Registry rejects numeric enum values", RegistryRejectsNumericEnum),
     ("Maintenance rejects duplicate component IDs", MaintenanceRejectsDuplicateComponentIds),
     ("Application endpoint requires a concrete health endpoint", ApplicationEndpointRequiresEndpoint),
-    ("Committed sample INI passes full semantic validation", SampleIniPassesSemanticValidation)
+    ("Committed sample INI passes full semantic validation", SampleIniPassesSemanticValidation),
+    ("Empty recovery snapshot is valid", EmptyRecoverySnapshotIsValid),
+    ("Prepared start intent is durable but not counted", PreparedStartIsNotCounted),
+    ("Confirmed issued action increments attempt exactly once", IssuedActionIncrementsAttempt),
+    ("Completed unsuccessful action clears pending intent", CompletedActionClearsIntent),
+    ("Third unsuccessful persisted action latches Critical", PersistedThirdFailureLatchesCritical),
+    ("Prepared action after restart never replays when service is stopped", PreparedActionNeverReplays),
+    ("Issued action with running service resumes observation", IssuedRunningActionResumesObservation),
+    ("Issued action with stopped service completes unsuccessfully", IssuedStoppedActionCompletes),
+    ("Fresh Healthy observation closes pending incident", HealthyObservationClosesPendingIncident),
+    ("Expired ambiguous Prepared action requires manual review", ExpiredPreparedActionRequiresReview),
+    ("Snapshot rejects in-progress incident without Issued intent", SnapshotRejectsUnmatchedInProgressIncident),
+    ("Recovery transitions reject backward timestamps", RecoveryTransitionsRejectBackwardTime)
 };
 
 var failures = new List<string>();
@@ -594,6 +607,194 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void EmptyRecoverySnapshotIsValid()
+{
+    var snapshot = RecoveryStateSnapshot.Empty(Now());
+    Equal(true, RecoveryStateSnapshotValidator.Validate(snapshot).IsValid);
+}
+
+static void PreparedStartIsNotCounted()
+{
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()),
+        "gitea",
+        Guid.Parse("10000000-0000-0000-0000-000000000001"),
+        RetryPolicy(),
+        Now());
+
+    Equal(0, prepared.Incidents["gitea"].AttemptsIssued);
+    Equal(false, prepared.Incidents["gitea"].AttemptInProgress);
+    Equal(RecoveryActionPhase.Prepared, prepared.PendingActions["gitea"].Phase);
+    Equal(true, RecoveryStateSnapshotValidator.Validate(prepared).IsValid);
+}
+
+static void IssuedActionIncrementsAttempt()
+{
+    var actionId = Guid.Parse("10000000-0000-0000-0000-000000000002");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var issued = RecoveryStateTransition.MarkStartIssued(
+        prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+
+    Equal(1, issued.Incidents["gitea"].AttemptsIssued);
+    Equal(true, issued.Incidents["gitea"].AttemptInProgress);
+    Equal(RecoveryActionPhase.Issued, issued.PendingActions["gitea"].Phase);
+    Equal(true, RecoveryStateSnapshotValidator.Validate(issued).IsValid);
+}
+
+static void CompletedActionClearsIntent()
+{
+    var actionId = Guid.Parse("10000000-0000-0000-0000-000000000003");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var issued = RecoveryStateTransition.MarkStartIssued(
+        prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+    var completed = RecoveryStateTransition.CompleteIssuedAction(
+        issued, "gitea", actionId, RecoveryAttemptOutcome.Unsuccessful,
+        RetryPolicy(), Now().AddSeconds(2));
+
+    Equal(0, completed.PendingActions.Count);
+    Equal(1, completed.Incidents["gitea"].AttemptsIssued);
+    Equal(false, completed.Incidents["gitea"].AttemptInProgress);
+    Equal(true, RecoveryStateSnapshotValidator.Validate(completed).IsValid);
+}
+
+static void PersistedThirdFailureLatchesCritical()
+{
+    var snapshot = RecoveryStateSnapshot.Empty(Now());
+
+    for (var attempt = 0; attempt < RetryPolicy().MaxAttempts; attempt++)
+    {
+        var preparedAt = Now().AddMinutes(attempt * 2);
+        var actionId = Guid.Parse($"20000000-0000-0000-0000-{attempt + 1:000000000000}");
+        snapshot = RecoveryStateTransition.PrepareStart(
+            snapshot, "gitea", actionId, RetryPolicy(), preparedAt);
+        snapshot = RecoveryStateTransition.MarkStartIssued(
+            snapshot, "gitea", actionId, RetryPolicy(), preparedAt.AddSeconds(1));
+        snapshot = RecoveryStateTransition.CompleteIssuedAction(
+            snapshot, "gitea", actionId, RecoveryAttemptOutcome.Unsuccessful,
+            RetryPolicy(), preparedAt.AddSeconds(2));
+    }
+
+    Equal(3, snapshot.Incidents["gitea"].AttemptsIssued);
+    Equal(true, snapshot.Incidents["gitea"].IsCritical);
+    Equal(true, RecoveryStateSnapshotValidator.Validate(snapshot).IsValid);
+}
+
+static void PreparedActionNeverReplays()
+{
+    var actionId = Guid.Parse("30000000-0000-0000-0000-000000000001");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var decision = RecoveryActionReconciler.Evaluate(
+        prepared.PendingActions["gitea"],
+        new RecoveryReconciliationObservation(
+            ServiceStatus.Stopped, ReadinessStatus.Unknown, false, false));
+
+    Equal(RecoveryReconciliationDecision.ManualReviewRequired, decision);
+    Equal(0, prepared.Incidents["gitea"].AttemptsIssued);
+}
+
+static void IssuedRunningActionResumesObservation()
+{
+    var actionId = Guid.Parse("30000000-0000-0000-0000-000000000002");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var issued = RecoveryStateTransition.MarkStartIssued(
+        prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+    var decision = RecoveryActionReconciler.Evaluate(
+        issued.PendingActions["gitea"],
+        new RecoveryReconciliationObservation(
+            ServiceStatus.Running, ReadinessStatus.Unknown, true, false));
+
+    Equal(RecoveryReconciliationDecision.ContinueMonitoring, decision);
+}
+
+static void IssuedStoppedActionCompletes()
+{
+    var actionId = Guid.Parse("30000000-0000-0000-0000-000000000003");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var issued = RecoveryStateTransition.MarkStartIssued(
+        prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+    var decision = RecoveryActionReconciler.Evaluate(
+        issued.PendingActions["gitea"],
+        new RecoveryReconciliationObservation(
+            ServiceStatus.Stopped, ReadinessStatus.Unknown, false, false));
+
+    Equal(RecoveryReconciliationDecision.CompleteUnsuccessfulAttempt, decision);
+}
+
+static void HealthyObservationClosesPendingIncident()
+{
+    var actionId = Guid.Parse("30000000-0000-0000-0000-000000000004");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var issued = RecoveryStateTransition.MarkStartIssued(
+        prepared, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+    var decision = RecoveryActionReconciler.Evaluate(
+        issued.PendingActions["gitea"],
+        new RecoveryReconciliationObservation(
+            ServiceStatus.Running, ReadinessStatus.Ready, true, false));
+
+    Equal(RecoveryReconciliationDecision.CloseIncidentHealthy, decision);
+    var closed = RecoveryStateTransition.CloseAfterHealthy(
+        issued, "gitea", Now().AddSeconds(2));
+    Equal(RecoveryIncidentState.Closed, closed.Incidents["gitea"]);
+    Equal(0, closed.PendingActions.Count);
+}
+
+static void ExpiredPreparedActionRequiresReview()
+{
+    var actionId = Guid.Parse("30000000-0000-0000-0000-000000000005");
+    var prepared = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var decision = RecoveryActionReconciler.Evaluate(
+        prepared.PendingActions["gitea"],
+        new RecoveryReconciliationObservation(
+            ServiceStatus.Running, ReadinessStatus.NotReady, true, true));
+
+    Equal(RecoveryReconciliationDecision.ManualReviewRequired, decision);
+}
+
+static void SnapshotRejectsUnmatchedInProgressIncident()
+{
+    var incident = new RecoveryIncidentState(
+        AttemptsIssued: 1,
+        IsOpen: true,
+        IsCritical: false,
+        AttemptInProgress: true,
+        LastAttemptUtc: Now());
+    var snapshot = new RecoveryStateSnapshot(
+        RecoveryStateSnapshot.CurrentSchemaVersion,
+        1,
+        Now(),
+        new Dictionary<string, RecoveryIncidentState> { ["gitea"] = incident },
+        new Dictionary<string, RecoveryActionIntent>());
+
+    Equal(false, RecoveryStateSnapshotValidator.Validate(snapshot).IsValid);
+}
+
+static void RecoveryTransitionsRejectBackwardTime()
+{
+    var snapshot = RecoveryStateSnapshot.Empty(Now());
+    try
+    {
+        RecoveryStateTransition.PrepareStart(
+            snapshot,
+            "gitea",
+            Guid.Parse("30000000-0000-0000-0000-000000000006"),
+            RetryPolicy(),
+            Now().AddSeconds(-1));
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException("Expected backward timestamp rejection.");
 }
 
 static void SampleIniPassesSemanticValidation()

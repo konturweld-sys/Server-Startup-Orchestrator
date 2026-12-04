@@ -11,6 +11,7 @@ public sealed record StartupGateState(
     string SummaryReason)
 {
     /// <summary>Whether boot classification permits SCM after unresolved intents are reconciled.</summary>
-    public bool BootAllowsScmCommands => RestartKind is not RestartKind.InitialBaselineEstablished and
-        not RestartKind.Indeterminate;
+    public bool BootAllowsScmCommands =>
+        RestartKind != ServerStartupOrchestrator.Core.Domain.RestartKind.InitialBaselineEstablished &&
+        RestartKind != ServerStartupOrchestrator.Core.Domain.RestartKind.Indeterminate;
 }

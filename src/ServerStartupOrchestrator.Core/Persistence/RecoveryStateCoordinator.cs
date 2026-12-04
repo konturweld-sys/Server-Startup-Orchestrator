@@ -90,6 +90,26 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
         return next;
     }
 
+    public async ValueTask<RecoveryStateSnapshot> AbortPreparedActionAsync(
+        string componentId, Guid actionId, DateTimeOffset reconciledAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var next = RecoveryStateTransition.AbortPreparedAction(current, componentId, actionId, reconciledAtUtc);
+        await _store.SaveAsync(next, current.Generation, cancellationToken).ConfigureAwait(false);
+        return next;
+    }
+
+    public async ValueTask<RecoveryStateSnapshot> MarkRunningAwaitingReadinessAsync(
+        string componentId, Guid actionId, DateTimeOffset observedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var next = RecoveryStateTransition.MarkRunningAwaitingReadiness(current, componentId, actionId, observedAtUtc);
+        await _store.SaveAsync(next, current.Generation, cancellationToken).ConfigureAwait(false);
+        return next;
+    }
+
     private async ValueTask<RecoveryStateSnapshot> RequireCurrentAsync(
         CancellationToken cancellationToken)
     {

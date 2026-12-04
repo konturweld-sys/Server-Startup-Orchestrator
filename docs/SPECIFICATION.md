@@ -36,7 +36,7 @@ Approved baseline values:
 | RabbitMQ probe timeout | 10 seconds |
 | Gitea HTTP probe timeout | 5 seconds |
 | Service start timeout | 120 seconds (configurable) |
-| Application-readiness timeout | 120 seconds (configurable, separate from service start timeout) |
+| Readiness timeout | 120 seconds (configurable, separate from service start timeout) |
 | Maximum unsuccessful start attempts | 3 |
 | Delay between attempts | 30 seconds |
 
@@ -81,7 +81,7 @@ The configuration contract is documented in `docs/INI-CONFIGURATION.md`; the saf
 
 Supported section families:
 
-- `[General]` — controller enablement, dry-run and global action gates, polling, timeouts, retry limits, cooldown, state directory.
+- `[General]` — controller enablement, dry-run and global action gates, polling, timeouts, retry limits, persistent attempt/incident state, state directory.
 - `[Maintenance]` — global or selected-component maintenance pause.
 - `[Telegram]` — enablement, encrypted bot token, administrator chat ID, request timeout, delivery attempts, retry interval, durable queue directory.
 - `[Logging]` — Windows Event Log and file logging switches, log directory, level, and rotation limits.

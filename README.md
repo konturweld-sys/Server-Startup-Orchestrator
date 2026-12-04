@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** design baseline includes the functional specification, component state machine, INI contract, initial component registry, and uniform readiness-probe contract. Implementation has not started.
+**Stage:** design baseline includes the functional specification, component state machine, INI contract, initial component registry, and uniform readiness-probe contract, and load-aware startup scheduling design. Implementation has not started.
 
 The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -38,6 +38,7 @@ The project repository is the authoritative place for all source code, specifica
 - `docs/INI-CONFIGURATION.md` — INI schema, validation rules, and safety gates
 - `docs/COMPONENT-REGISTRY.md` — monitored components, probes, dependency evidence, and action policies
 - `docs/PROBE-CONTRACTS.md` — uniform readiness result, timeout, cancellation, freshness, and aggregation contract
+- `docs/LOAD-AWARE-STARTUP.md` — CPU/disk load sampling, stable-window gate, Unknown handling, and dependency-aware start scheduling
 - `docs/BUILD-AND-DEPLOYMENT.md` — separation of development workstation and production host
 - `docs/ROADMAP.md` — implementation stages and acceptance gates
 - `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled

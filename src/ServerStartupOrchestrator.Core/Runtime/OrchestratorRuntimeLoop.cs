@@ -85,7 +85,7 @@ public sealed class OrchestratorRuntimeLoop(
                     var result = await _scheduler.ScheduleAsync(
                         new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
                             snapshot, _clock.UtcNow.ToUniversalTime(),
-                            _configuration.General.ServiceStartTimeoutSeconds),
+                            _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds()),
                         cancellationToken).ConfigureAwait(false);
                     var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                         ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
@@ -205,8 +205,25 @@ public sealed class OrchestratorRuntimeLoop(
         };
     }
 
+    private IReadOnlySet<string>? GetMaintenanceComponentIds()
+    {
+        if (!_configuration.Maintenance.Enabled)
+            return null;
+        if (_configuration.Maintenance.Scope.Equals("All", StringComparison.OrdinalIgnoreCase))
+            return new HashSet<string>(_configuration.Components.Select(component => component.Id),
+                StringComparer.OrdinalIgnoreCase);
+        return new HashSet<string>(_configuration.Maintenance.ComponentIds, StringComparer.OrdinalIgnoreCase);
+    }
+
     private StartupGateState GetExecutionGate(StartupGateState gate)
     {
+        if (_configuration.Maintenance.Enabled &&
+            _configuration.Maintenance.Scope.Equals("All", StringComparison.OrdinalIgnoreCase))
+            return gate with
+            {
+                CanExecuteScmCommands = false,
+                SummaryReason = "Maintenance mode is enabled for all components. " + gate.SummaryReason
+            };
         if (!_configuration.General.Enabled)
             return gate with { CanExecuteScmCommands = false, SummaryReason = "Orchestrator is disabled by configuration. " + gate.SummaryReason };
         if (_configuration.General.DryRun || !_configuration.General.ActionsEnabled)

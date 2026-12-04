@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core and all 91 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, restart restoration, and deterministic OS restart classification. Durable boot baseline/marker integration and development-workstation verification remain pending; the exact SDK patch is not pinned until checked there.
+**Status:** Core and all 91 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, restart restoration, and deterministic OS restart classification. The schema-v2 boot baseline/marker integration and boot reconciliation coordinator are implemented; development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 
@@ -80,7 +80,7 @@ The dependency validator treats required and optional edges as part of one direc
 
 INI syntax parsing, typed semantic validation, and component-section registry loading are implemented. File I/O, file-change watching, last-known-good snapshot replacement, and atomic configuration reload remain host responsibilities and are not implemented yet.
 
-The recovery snapshot, intent lifecycle, invariant validation, immutable transitions, compare-and-swap store interface, restart reconciliation decisions, and platform-neutral atomic JSON file store are implemented. The Windows service identity/ACL provisioning, backup/retention policy, schema migration policy, and SCM integration remain pending.
+The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The Windows service identity/ACL provisioning, backup/retention policy, schema migration policy, and SCM integration remain pending.
 
 Recovery accounting is a pure domain layer only. Durable atomic persistence, action reconciliation after a process crash, and service-control execution remain host responsibilities and are not implemented yet.
 

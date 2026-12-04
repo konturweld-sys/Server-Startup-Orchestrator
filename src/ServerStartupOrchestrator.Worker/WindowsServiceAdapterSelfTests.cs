@@ -76,7 +76,7 @@ internal static class WindowsServiceAdapterSelfTests
                 .ConfigureAwait(false);
             throw new InvalidOperationException("A start that never reaches Running must not be reported as successful.");
         }
-        catch (TimeoutException)
+        catch (System.TimeoutException)
         {
             if (fake.StartCount != 1 || fake.DisposeCount != 1)
                 throw new InvalidOperationException("Ambiguous start timeout did not preserve one Start and dispose its handle.");

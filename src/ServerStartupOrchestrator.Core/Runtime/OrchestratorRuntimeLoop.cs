@@ -84,7 +84,8 @@ public sealed class OrchestratorRuntimeLoop(
                 {
                     var result = await _scheduler.ScheduleAsync(
                         new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
-                            snapshot, _clock.UtcNow.ToUniversalTime()),
+                            snapshot, _clock.UtcNow.ToUniversalTime(),
+                            _configuration.General.ServiceStartTimeoutSeconds),
                         cancellationToken).ConfigureAwait(false);
                     var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                         ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");

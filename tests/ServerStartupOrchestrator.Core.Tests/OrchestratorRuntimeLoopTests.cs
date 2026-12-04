@@ -29,7 +29,11 @@ internal static class OrchestratorRuntimeLoopTests
     {
         var clock = new FakeClock(InitialNow, cancelAfterDelayCount: 3);
         var store = new MemoryStore();
-        var observer = new DelegateObserver((id, _) => Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow)));
+        var observer = new DelegateObserver((id, _) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(12));
+            return Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow));
+        });
         var boot = new FakeBoot(Boot(clock.UtcNow));
         var dispatcher = Dispatcher(new RecordingSink());
         var components = new[] { Component("worker", ManagementPolicy.ObserveOnly) };
@@ -44,8 +48,8 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(2, observer.CallCount);
         Equal(1, store.SaveCount); // One boot baseline commit; watchdog ticks do not rewrite it.
         Equal(TimeSpan.FromSeconds(5), clock.Delays[0]);
-        Equal(TimeSpan.FromSeconds(30), clock.Delays[1]);
-        Equal(TimeSpan.FromSeconds(30), clock.Delays[2]);
+        Equal(TimeSpan.FromSeconds(18), clock.Delays[1]);
+        Equal(TimeSpan.FromSeconds(18), clock.Delays[2]);
     }
 
     private static void UnresolvedComponentRecovers()
@@ -249,6 +253,7 @@ internal static class OrchestratorRuntimeLoopTests
         public DateTimeOffset GetUtcNow() => UtcNow;
         public long GetTimestamp() => _ticks;
         public TimeSpan GetElapsedTime(long startingTimestamp) => TimeSpan.FromTicks(_ticks - startingTimestamp);
+        public void Advance(TimeSpan duration) => _ticks += duration.Ticks;
         public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

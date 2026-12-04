@@ -41,6 +41,23 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
         return await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<StateLoadResult> LoadStateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var snapshot = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            return snapshot is null ? StateLoadResult.NotFound() : StateLoadResult.Found(snapshot);
+        }
+        catch (RecoveryStateCorruptException exception)
+        {
+            return StateLoadResult.Corrupted(exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return StateLoadResult.StorageError(exception.Message);
+        }
+    }
+
     public async ValueTask SaveAsync(
         RecoveryStateSnapshot snapshot,
         long expectedGeneration,
@@ -139,11 +156,32 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
                 bufferSize: 16 * 1024,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-            var snapshot = await JsonSerializer.DeserializeAsync<RecoveryStateSnapshot>(
-                input, SerializerOptions, cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(input, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("SchemaVersion", out var schemaElement) ||
+                !schemaElement.TryGetInt32(out var schemaVersion) ||
+                schemaVersion < 1 || schemaVersion > RecoveryStateSnapshot.CurrentSchemaVersion)
+            {
+                throw new RecoveryStateCorruptException("Recovery state file has a missing or unsupported schema version.");
+            }
 
+            var snapshot = JsonSerializer.Deserialize<RecoveryStateSnapshot>(
+                document.RootElement.GetRawText(), SerializerOptions);
             if (snapshot is null)
                 throw new RecoveryStateCorruptException("Recovery state file contains an empty JSON document.");
+
+            if (schemaVersion == 1)
+            {
+                snapshot = new RecoveryStateSnapshot(
+                    RecoveryStateSnapshot.CurrentSchemaVersion,
+                    snapshot.Generation,
+                    snapshot.SavedAtUtc,
+                    snapshot.Incidents,
+                    snapshot.PendingActions,
+                    bootBaseline: null,
+                    activeRebootMarker: null,
+                    lastBootSession: null);
+            }
 
             var validation = RecoveryStateSnapshotValidator.Validate(snapshot);
             if (!validation.IsValid)

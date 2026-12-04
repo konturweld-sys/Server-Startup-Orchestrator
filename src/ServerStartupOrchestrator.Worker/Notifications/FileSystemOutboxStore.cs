@@ -64,7 +64,8 @@ public sealed class FileSystemOutboxStore
             var timestamp = createdAtUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'",
                 System.Globalization.CultureInfo.InvariantCulture);
             var fileName = $"{timestamp}_{sequence:D10}_{safeEvent.EventId:N}.json";
-            if (!await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false))\n                return;
+            if (!await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false))
+                return;
 
             var targetPath = Path.Combine(_directory, fileName);
             temporaryPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
@@ -247,7 +248,8 @@ public sealed class FileSystemOutboxStore
         Directory.CreateDirectory(_corruptedDirectory);
         var target = Path.Combine(_corruptedDirectory,
             $"{Path.GetFileNameWithoutExtension(sourcePath)}_{Guid.NewGuid():N}.corrupt");
-        File.Move(sourcePath, target, overwrite: false);\n        _corruptionReporter?.Invoke($"Corrupted outbox record quarantined: {Path.GetFileName(sourcePath)}.");
+        File.Move(sourcePath, target, overwrite: false);
+        _corruptionReporter?.Invoke($"Corrupted outbox record quarantined: {Path.GetFileName(sourcePath)}.");
     }
 
     private static void ValidateFileName(string fileName)

@@ -194,7 +194,10 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
                     snapshot.PendingActions,
                     bootBaseline: null,
                     activeRebootMarker: null,
-                    lastBootSession: null);
+                    lastBootSession: null)
+                {
+                    WasMigratedFromV1 = true
+                };
             }
 
             var validation = RecoveryStateSnapshotValidator.Validate(snapshot);

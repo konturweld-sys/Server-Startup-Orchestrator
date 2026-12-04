@@ -8,7 +8,7 @@ Implement as a dedicated Windows Service with independent components:
 
 1. **Configuration** — parse and validate the INI file; reject invalid or unsafe values at startup.
 2. **Service Monitor** — read Windows service state and process information without modifying service configuration.
-3. **Readiness Probes** — perform bounded TCP, SQL, RabbitMQ, HTTP, and process checks.
+3. **Readiness Probes** — perform bounded TCP, SQL, RabbitMQ, HTTP, process, and later vendor-specific checks under the uniform contract in `docs/PROBE-CONTRACTS.md`.
 4. **Dependency Manager** — evaluate a directed dependency graph and determine which components may start or recover.
 5. **Recovery Manager** — perform bounded start/recovery actions and enforce retry/cooldown policy.
 6. **Notification Dispatcher** — send Telegram messages asynchronously with bounded timeouts and a durable retry queue.
@@ -23,31 +23,39 @@ For each cycle:
 1. load the validated in-memory configuration (reload only through a controlled, validated operation);
 2. inspect maintenance/pause state;
 3. evaluate root dependencies;
-4. evaluate readiness probes;
-5. build eligible actions from the dependency graph;
-6. execute bounded actions without blocking unrelated components;
-7. dispatch pending notifications;
-8. persist retry/cooldown state and emit diagnostic records.
+4. schedule due read-only observations and collect bounded probe results;
+5. reject stale results for readiness and action decisions;
+6. aggregate required probe results for each component;
+7. evaluate the dependency graph;
+8. build eligible actions from the dependency graph and safety gates;
+9. execute bounded actions without blocking unrelated components;
+10. dispatch pending notifications;
+11. persist retry/cooldown state and emit diagnostic records.
 
-A component action must be serialized per component. Repeated cycles must not launch concurrent starts/recovery attempts for the same service.
+A component action must be serialized per component. Repeated cycles must not launch concurrent starts/recovery attempts for the same service. Repeated cycles must also not create overlapping copies of the same probe for the same component.
 
 ## 3. Dependency graph
 
-Represent dependencies explicitly as data, not as hard-coded nested conditionals. A dependent component is eligible only when all required dependencies are ready. Optional dependencies must be distinguishable from required dependencies.
+Represent dependencies explicitly as data, not as hard-coded nested conditionals. A dependent component is eligible only when all required dependencies are Ready. Optional dependencies must be distinguishable from required dependencies.
 
 Do not infer an application dependency solely because two services happen to be installed on the same host. Dependency edges require evidence from configuration, vendor documentation, or a user-approved operational decision.
 
 ## 4. Readiness probe contract
 
-Each probe returns:
-- component identifier;
-- ready / not ready / indeterminate state;
-- timestamp and duration;
-- safe diagnostic detail;
-- probe category;
-- retryability classification.
+The normative probe model is defined in `docs/PROBE-CONTRACTS.md`.
 
-Probe execution must have a hard timeout. Secrets and connection strings must be redacted before diagnostics are logged.
+Every probe produces one immutable result containing a stable probe and component ID, status, UTC observation timestamp, monotonic duration, normalized failure kind, retryability, safe summary, and optional sanitized evidence.
+
+The only result statuses are:
+- `Ready` — the defined success condition was positively observed.
+- `NotReady` — the probe completed and positively observed that its condition is false.
+- `Indeterminate` — the probe could not establish either outcome, for example because of timeout, access denial, missing executable, invalid response, or an internal probe error.
+
+A required-probe set is Ready only when all required probes are Ready. A required NotReady result makes the aggregate NotReady; otherwise any missing, stale, or Indeterminate required result makes it Indeterminate. Informational probes do not affect aggregate readiness.
+
+Each probe has a hard deadline and cancellation boundary. Probe timeout, service-start timeout, and application-readiness timeout are separate timers. Stale Ready results cannot authorize actions. A failed or indeterminate probe is never itself permission to start, restart, or stop a service.
+
+Probes are read-only. Probe definitions are code-controlled identifiers; the INI file must not supply arbitrary executable paths or command strings.
 
 ## 5. Recovery state machine
 
@@ -58,13 +66,15 @@ Suggested states:
 - WaitingForReadiness
 - Ready
 - Degraded
+- BlockedByDependency
+- RecoveryPending
 - Recovering
 - CriticalFailure
 - MaintenancePaused
 
 State transitions must be explicit and logged. Recovery attempts and cooldowns must survive a controller process restart to prevent retry storms.
 
-A service reporting Running while its readiness probe fails should enter Degraded, not be treated as Ready. A service intentionally stopped during maintenance must not be restarted.
+A service reporting Running while required application readiness is not confirmed must not be treated as Ready. Indeterminate observations remain diagnostically uncertain and trigger bounded rechecks; they must not be silently reclassified as application failure. A service intentionally stopped during maintenance must not be restarted.
 
 ## 6. Telegram delivery
 

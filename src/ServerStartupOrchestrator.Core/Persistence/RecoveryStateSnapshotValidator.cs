@@ -19,6 +19,9 @@ public static class RecoveryStateSnapshotValidator
         if (snapshot.Generation < 0)
             errors.Add("Recovery-state generation cannot be negative.");
 
+        if (snapshot.Generation == 0 && (snapshot.Incidents.Count > 0 || snapshot.PendingActions.Count > 0))
+            errors.Add("A non-empty recovery-state snapshot must have a positive generation.");
+
         if (snapshot.SavedAtUtc.Offset != TimeSpan.Zero)
             errors.Add("Recovery-state saved timestamp must be UTC.");
 
@@ -41,6 +44,9 @@ public static class RecoveryStateSnapshotValidator
 
             if (incident.LastAttemptUtc is { Offset: var offset } && offset != TimeSpan.Zero)
                 errors.Add($"Recovery-state incident '{componentId}' last-attempt timestamp must be UTC.");
+
+            if (incident.LastAttemptUtc is { } lastAttempt && lastAttempt > snapshot.SavedAtUtc)
+                errors.Add($"Recovery-state incident '{componentId}' has a last-attempt timestamp after the snapshot time.");
 
             if (!incident.IsOpen &&
                 (incident.AttemptsIssued != 0 || incident.IsCritical ||
@@ -83,6 +89,9 @@ public static class RecoveryStateSnapshotValidator
             if (intent.PreparedAtUtc.Offset != TimeSpan.Zero)
                 errors.Add($"Pending action for '{componentId}' has a non-UTC preparation timestamp.");
 
+            if (intent.PreparedAtUtc > snapshot.SavedAtUtc)
+                errors.Add($"Pending action for '{componentId}' was prepared after the snapshot time.");
+
             if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || incident is null || !incident.IsOpen)
                 errors.Add($"Pending action for '{componentId}' has no open incident.");
 
@@ -93,6 +102,8 @@ public static class RecoveryStateSnapshotValidator
                         errors.Add($"Prepared action for '{componentId}' must not have an issued timestamp.");
                     if (incident is not null && incident.AttemptInProgress)
                         errors.Add($"Prepared action for '{componentId}' cannot have a counted attempt in progress.");
+                    if (incident is not null && incident.IsCritical)
+                        errors.Add($"Prepared action for '{componentId}' cannot belong to a Critical incident.");
                     break;
 
                 case RecoveryActionPhase.Issued:
@@ -113,6 +124,16 @@ public static class RecoveryStateSnapshotValidator
                 default:
                     errors.Add($"Pending action for '{componentId}' has an unsupported phase.");
                     break;
+            }
+        }
+
+        foreach (var (componentId, incident) in snapshot.Incidents)
+        {
+            if (incident?.AttemptInProgress == true &&
+                (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
+                 intent is null || intent.Phase != RecoveryActionPhase.Issued))
+            {
+                errors.Add($"In-progress incident '{componentId}' has no matching Issued action intent.");
             }
         }
 

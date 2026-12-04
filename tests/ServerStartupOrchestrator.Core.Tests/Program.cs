@@ -188,8 +188,8 @@ static void ValidDependencyGraphOrdersPrerequisitesFirst()
 
     Equal(true, result.IsValid);
     Equal(4, result.TopologicalOrder.Count);
-    Equal(true, result.TopologicalOrder.IndexOf("sql-default") < result.TopologicalOrder.IndexOf("gitea"));
-    Equal(true, result.TopologicalOrder.IndexOf("onec-agent") < result.TopologicalOrder.IndexOf("onec-cluster-manager"));
+    Equal(true, result.TopologicalOrder.ToList().IndexOf("sql-default") < result.TopologicalOrder.ToList().IndexOf("gitea"));
+    Equal(true, result.TopologicalOrder.ToList().IndexOf("onec-agent") < result.TopologicalOrder.ToList().IndexOf("onec-cluster-manager"));
 }
 
 static void UnknownDependencyInvalidatesGraph()

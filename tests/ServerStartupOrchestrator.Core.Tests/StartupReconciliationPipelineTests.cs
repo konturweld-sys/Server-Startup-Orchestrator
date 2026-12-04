@@ -17,7 +17,8 @@ internal static class StartupReconciliationPipelineTests
         ("Issued stopped at attempt limit latches Critical and remains monitored", IssuedStoppedCritical),
         ("Unknown component fact keeps startup gate closed", UnknownFactKeepsGateClosed),
         ("Persistence failure during reconciliation keeps SCM blocked", PersistenceFailureKeepsGateClosed),
-        ("Initial baseline completes observation-only first pass", InitialBaselineObservationOnly)
+        ("Initial baseline completes observation-only first pass", InitialBaselineObservationOnly),
+        ("Running but not ready remains persisted and gated without another start", RunningNotReadyRemainsGated)
     ];
 
     private static void PreparedRunningReady()
@@ -95,6 +96,22 @@ internal static class StartupReconciliationPipelineTests
         Check(!gate.CanExecuteScmCommands, "Initial baseline enabled SCM commands on first pass.");
         Check(observer.CallCount == 0, "Empty bootstrap unexpectedly queried component facts.");
         Check(store.Snapshot!.Generation == 1, "Initial baseline generation is not one.");
+    }
+
+
+    private static void RunningNotReadyRemainsGated()
+    {
+        var (store, actionId) = StoreWithPrepared();
+        var gate = Run(store, new StaticObserver(Fact(ServiceStatus.Running, ReadinessStatus.NotReady)));
+        Check(!gate.CanExecuteScmCommands && !gate.IsIntentReconciliationCompleted,
+            "Running-but-NotReady service unexpectedly opened the gate.");
+        var intent = store.Snapshot!.PendingActions["gitea"];
+        Check(intent.ActionId == actionId &&
+              intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness &&
+              intent.IssuedAtUtc is null,
+            "Prepared intent was not preserved as confirmed-running-awaiting-readiness.");
+        Check(store.Snapshot.Incidents["gitea"].AttemptsIssued == 0,
+            "Prepared observation incorrectly incremented attempt count.");
     }
 
     private static StartupGateState Run(TestStore store, IComponentFactObserver observer)

@@ -5,7 +5,7 @@ using ServerStartupOrchestrator.Core.Notifications;
 namespace ServerStartupOrchestrator.Worker.Notifications;
 
 /// <summary>Writes Warning/Critical incidents to the Windows Application log without creating sources.</summary>
-public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger)
+public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger, bool enabled = true)
 {
     private const string Source = "ServerStartupOrchestrator";
     private const string FallbackSource = ".NET Runtime";
@@ -13,7 +13,7 @@ public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger)
     public void TryWrite(OrchestratorEvent item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.Severity == OrchestratorEventSeverity.Information)
+        if (!enabled || item.Severity == OrchestratorEventSeverity.Information)
             return;
 
         var type = item.Severity == OrchestratorEventSeverity.Critical
@@ -42,6 +42,8 @@ public sealed class WindowsEventLogSink(ILogger<WindowsEventLogSink> logger)
 
     public void TryWriteLifecycle(string message, EventLogEntryType type)
     {
+        if (!enabled)
+            return;
         var safeMessage = DiagnosticSecretRedactor.Redact(message);
         try
         {

@@ -122,7 +122,13 @@ var tests = new (string Name, Action Run)[]
     ("Running but NotReady parent holds its child", DagLaunchSchedulerTests.All[3].Run),
     ("Unknown or excessive load defers without timeout force-start", DagLaunchSchedulerTests.All[4].Run),
     ("High load does not degrade an already healthy parent", DagLaunchSchedulerTests.All[5].Run),
-    ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run)
+    ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run),
+    ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", OrchestratorRuntimeLoopTests.All[0].Run),
+    ("Runtime retries unresolved startup component and unblocks its dependent", OrchestratorRuntimeLoopTests.All[1].Run),
+    ("Storage corruption during watchdog closes SCM gate and emits Critical event", OrchestratorRuntimeLoopTests.All[2].Run),
+    ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[3].Run),
+    ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[4].Run),
+    ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[5].Run)
 };
 
 var failures = new List<string>();

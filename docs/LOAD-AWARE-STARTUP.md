@@ -1,6 +1,6 @@
 # Load-Aware Startup Scheduling
 
-**Status:** Proposed design contract for the read-only monitoring and future controlled-start baseline. This document does not authorize production actions or changes to Windows service configuration.
+**Status:** Implemented in Core as the initial `LoadWindowEvaluator` + `DagLaunchScheduler` contract. The Windows sampler, notification delivery adapter, and production integration remain future work. This document does not authorize production actions or changes to Windows service configuration.
 
 ## 1. Purpose and separation of concerns
 
@@ -77,7 +77,7 @@ If load remains above threshold until `MaxLoadWaitSeconds`, the start candidate 
 
 If one or more required metrics are Unknown, the controller records the reason and defers load-gated start actions. It may continue read-only monitoring and schedule independent components whose policies do not require a start action. It must not interpret Unknown as zero or as permission to bypass the gate.
 
-There is no fixed-delay bypass in this baseline. When the load deadline expires or a required metric is Unknown, the component enters the orchestration state DeferredByLoad. Emit a Telegram notification when Telegram is enabled and NotifyOnLoadDeferral=true; notification delivery is queued and must never block monitoring. Continue observing already-running components and scheduling independent candidates.
+There is no fixed-delay bypass in this baseline. An incomplete, Unknown, stale, or above-threshold window returns `DeferredByLoad` with a host-consumable `SchedulingDiagnosticEvent`; the scheduler ends the current launch attempt and is reevaluated on the next polling cycle. The Windows host must route the diagnostic through the notification queue when configured; notification delivery must never block monitoring. Continue observing already-running components.
 
 ## 7. Dependency-aware scheduling
 
@@ -87,7 +87,7 @@ The dependency graph remains authoritative:
 - Independent graph branches continue to be observed and scheduled.
 - A blocked or deferred component does not stall unrelated components.
 - Start candidates are selected from currently eligible nodes; the scheduler may serialize heavy starts globally to avoid concurrent startup spikes.
-- The first implementation uses one coordinated scheduler and one global start slot. Parallel starts are not assumed safe.
+- The first implementation uses one coordinated scheduler and one global start slot. `DagLaunchScheduler` evaluates the validated prerequisite-first graph and returns after at most one accepted start request. Parallel starts are not assumed safe.
 - A component is not considered Ready until its own required readiness probes pass, regardless of load state.
 
 The controller must distinguish a component that is waiting for dependencies from one that is waiting for host load, so status and Telegram diagnostics explain the actual blocker.

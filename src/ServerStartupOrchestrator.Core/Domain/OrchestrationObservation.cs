@@ -9,4 +9,5 @@ public sealed record OrchestrationObservation(
     ReadinessStatus Readiness,
     bool RequiredDependenciesReady,
     bool MaintenancePaused,
-    bool StartActionInProgress);
+    bool StartActionInProgress,
+    bool CriticalIncidentOpen);

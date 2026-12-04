@@ -39,8 +39,8 @@ public static class RecoveryStateSnapshotValidator
 
             if (incident.AttemptsIssued < 0)
                 errors.Add($"Recovery-state incident '{componentId}' has a negative attempt count.");
-            if ((incident.LastReconciledActionId is null) != (incident.LastActionResolution is null) ||
-                incident.LastReconciledActionId == Guid.Empty ||
+            if ((incident.LastActionId is null) != (incident.LastActionResolution is null) ||
+                incident.LastActionId == Guid.Empty ||
                 incident.LastActionResolution is { } resolution && !Enum.IsDefined(resolution))
                 errors.Add($"Recovery-state incident '{componentId}' has an invalid last reconciliation outcome.");
 

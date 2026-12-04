@@ -48,7 +48,7 @@ public sealed class BootReconciliationCoordinator(
             return Failure(RestartKind.Indeterminate, classification.DiagnosticReason, current);
         }
 
-        var isBaselineMigration = !isInitialStore && current!.BootBaseline is null;
+        var isBaselineMigration = !isInitialStore && current!.WasMigratedFromV1;
         var restartKind = isBaselineMigration
             ? RestartKind.BaselineEstablishedAfterMigration
             : classification.Kind;

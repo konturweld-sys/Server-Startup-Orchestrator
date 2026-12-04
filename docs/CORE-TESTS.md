@@ -10,11 +10,13 @@ dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrc
 
 The process returns exit code 0 only when every assertion passes; otherwise it returns 1. Each test prints PASS or FAIL and the final totals.
 
+Run the checks from the repository root with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`.
+
 Coverage includes:
 - the exact three-value readiness enum;
 - Healthy/Degraded/ReadinessUnknown projection;
 - dependency blocking;
-- Critical persistence and watchdog-based recovery after external restoration;
+- Critical incident persistence across intermediate Unknown/NotReady observations and watchdog-based recovery after external restoration;
 - maintenance precedence;
 - load-window insufficiency, Unknown, high load, stale/future timestamps, non-monotonic timestamps, and successful stable windows.
 

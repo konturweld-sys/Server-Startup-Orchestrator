@@ -1,5 +1,5 @@
 using System.Net;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;\nusing Microsoft.Extensions.Logging;\nusing Microsoft.Extensions.Logging.Abstractions;
 using ServerStartupOrchestrator.Core.Notifications;
 using ServerStartupOrchestrator.Worker.Notifications;
 
@@ -7,12 +7,12 @@ namespace ServerStartupOrchestrator.Worker;
 
 internal static class WindowsOutboxSelfTests
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(IServiceProvider services, ILoggerFactory loggerFactory)
     {
         await VerifyDurableFifoAndRedactionAsync().ConfigureAwait(false);
         await VerifyCriticalCapacityPriorityAsync().ConfigureAwait(false);
         await VerifyCorruptRecordQuarantineAsync().ConfigureAwait(false);
-        await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);
+        await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);\n        await VerifyWorkerRuntimeCompositionAsync(services, loggerFactory).ConfigureAwait(false);
     }
 
     private static async Task VerifyDurableFifoAndRedactionAsync()
@@ -130,6 +130,79 @@ internal static class WindowsOutboxSelfTests
         {
             using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await sender.StopAsync(stopTimeout.Token).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task VerifyWorkerRuntimeCompositionAsync(IServiceProvider services, ILoggerFactory loggerFactory)
+    {
+        using var temp = new TemporaryDirectory();
+        var configPath = System.IO.Path.Combine(temp.Path, "ServerStartupOrchestrator.ini");
+        var ini = """
+[General]
+Enabled=true
+DryRun=true
+ActionsEnabled=false
+MonitoringIntervalSeconds=10
+InitialStabilizationSeconds=0
+LoadSampleIntervalSeconds=1
+LoadStabilityWindowSeconds=3
+MaxLoadWaitSeconds=10
+CpuThresholdPercent=45
+DiskQueueThreshold=2
+ServiceStartTimeoutSeconds=120
+ReadinessTimeoutSeconds=5
+MaxStartAttempts=3
+RecoveryDelaySeconds=30
+StateDirectory=State
+
+[Maintenance]
+Enabled=false
+Scope=All
+ComponentIds=
+
+[Telegram]
+Enabled=false
+QueueDirectory=Outbox
+NotificationQueueCapacity=32
+
+[Logging]
+WindowsEventLogEnabled=false
+FileLogEnabled=false
+LogDirectory=Logs
+
+[Component.event-log]
+Enabled=true
+Kind=WindowsService
+ServiceName=EventLog
+ProbeSet=service-running
+ActionPolicy=ObserveOnly
+""";
+        await File.WriteAllTextAsync(configPath, ini).ConfigureAwait(false);
+
+        var worker = new OrchestratorWorker(
+            services,
+            services.GetRequiredService<ILogger<OrchestratorWorker>>(),
+            loggerFactory,
+            configPath);
+        await worker.StartAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            var outboxDirectory = System.IO.Path.Combine(temp.Path, "Outbox");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
+            while ((!Directory.Exists(outboxDirectory) ||
+                    !Directory.GetFiles(outboxDirectory, "*.json", SearchOption.TopDirectoryOnly).Any()) &&
+                   DateTimeOffset.UtcNow < deadline)
+                await Task.Delay(100).ConfigureAwait(false);
+
+            if (!Directory.Exists(outboxDirectory) ||
+                !Directory.GetFiles(outboxDirectory, "*.json", SearchOption.TopDirectoryOnly).Any())
+                throw new InvalidOperationException("Isolated Worker runtime did not persist a diagnostic event to the Outbox.");
+        }
+        finally
+        {
+            using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            await worker.StopAsync(stopTimeout.Token).ConfigureAwait(false);
+            worker.Dispose();
         }
     }
 

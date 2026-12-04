@@ -96,7 +96,15 @@ var tests = new (string Name, Action Run)[]
     ("Changed boot with valid marker classifies as planned reboot", RestartClassifierTests.All[1].Run),
     ("Changed boot without marker classifies as unexpected reboot", RestartClassifierTests.All[2].Run),
     ("Expired or mismatched marker cannot classify a planned reboot", RestartClassifierTests.All[3].Run),
-    ("Missing baseline or unreliable snapshot blocks automatic actions", RestartClassifierTests.All[4].Run)
+    ("Missing baseline or unreliable snapshot blocks automatic actions", RestartClassifierTests.All[6].Run),
+    ("Initial baseline is explicitly classified", RestartClassifierTests.All[4].Run),
+    ("A marker created before baseline is rejected", RestartClassifierTests.All[5].Run),
+    ("Bootstrap commits generation one and blocks immediate SCM", BootReconciliationCoordinatorTests.All[0].Run),
+    ("Planned reboot consumes marker and updates baseline atomically", BootReconciliationCoordinatorTests.All[1].Run),
+    ("Boot-state write failure blocks SCM", BootReconciliationCoordinatorTests.All[2].Run),
+    ("Indeterminate boot evidence does not overwrite state", BootReconciliationCoordinatorTests.All[3].Run),
+    ("Pending intents require reconciliation before SCM", BootReconciliationCoordinatorTests.All[4].Run),
+    ("Orchestrator-only restart preserves future reboot marker", BootReconciliationCoordinatorTests.All[5].Run)
 };
 
 var failures = new List<string>();

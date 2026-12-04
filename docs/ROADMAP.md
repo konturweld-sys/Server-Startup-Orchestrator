@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 38 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 62 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 
@@ -26,15 +26,15 @@
 - [x] Create the platform-neutral Core class library and initial domain/probe/load-gate contracts.
 - [x] Add the pure load-window evaluator with explicit Unknown/threshold/freshness handling.
 - [ ] Create solution and Windows Worker Service project.
-- [x] Implement strict INI syntax parser; typed configuration model and semantic validation remain pending.
-- [x] Implement pure dependency-graph validation and prerequisite-first ordering; registry file loading remains pending.
+- [x] Implement strict INI syntax parser and typed semantic configuration validation.
+- [x] Implement component registry loading, strict field validation, dependency graph validation, and prerequisite-first ordering.
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
 - [x] Implement the documented component state model and pure transition evaluator.
 - [x] Add dependency-free automated Core assertions for state transitions, load-window evaluation, and dependency graph validation.
-- [x] Add automated assertions for INI syntax parsing, dependency-graph validation, and recovery-attempt accounting.
-- [ ] Add tests for semantic configuration validation and component registry loading.
+- [x] Add automated assertions for INI syntax parsing, semantic configuration validation, component registry loading, dependency-graph validation, and recovery-attempt accounting.
+- [x] Add automated assertions for semantic configuration validation and component registry loading.
 
 **Acceptance:** Core builds cleanly on the pinned .NET 10 SDK; all automated tests pass; does not install itself or modify any production service.
 

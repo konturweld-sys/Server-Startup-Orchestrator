@@ -48,9 +48,29 @@ public static class RecoveryStateSnapshotValidator
             if (incident.LastAttemptUtc is { } lastAttempt && lastAttempt > snapshot.SavedAtUtc)
                 errors.Add($"Recovery-state incident '{componentId}' has a last-attempt timestamp after the snapshot time.");
 
+            if (incident.IsOpen)
+            {
+                if (incident.IncidentId == Guid.Empty)
+                    errors.Add($"Open recovery-state incident '{componentId}' has no incident ID.");
+
+                if (incident.StartedAtUtc is null || incident.StartedAtUtc.Value.Offset != TimeSpan.Zero)
+                    errors.Add($"Open recovery-state incident '{componentId}' has no valid UTC start timestamp.");
+
+                if (incident.StartedAtUtc is { } startedAt && startedAt > snapshot.SavedAtUtc)
+                    errors.Add($"Open recovery-state incident '{componentId}' starts after the snapshot time.");
+
+                if (incident.StartedAtUtc is { } incidentStartedAt &&
+                    incident.LastAttemptUtc is { } attemptAt &&
+                    attemptAt < incidentStartedAt)
+                {
+                    errors.Add($"Recovery-state incident '{componentId}' has an attempt before its start time.");
+                }
+            }
+
             if (!incident.IsOpen &&
                 (incident.AttemptsIssued != 0 || incident.IsCritical ||
-                 incident.AttemptInProgress || incident.LastAttemptUtc is not null))
+                 incident.AttemptInProgress || incident.LastAttemptUtc is not null ||
+                 incident.IncidentId != Guid.Empty || incident.StartedAtUtc is not null))
             {
                 errors.Add($"Closed recovery-state incident '{componentId}' contains active recovery data.");
             }

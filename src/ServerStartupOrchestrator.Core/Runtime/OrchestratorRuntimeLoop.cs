@@ -1,0 +1,243 @@
+using ServerStartupOrchestrator.Core.Configuration;
+using ServerStartupOrchestrator.Core.Domain;
+using ServerStartupOrchestrator.Core.Notifications;
+using ServerStartupOrchestrator.Core.Persistence;
+using ServerStartupOrchestrator.Core.Scheduling;
+
+namespace ServerStartupOrchestrator.Core.Runtime;
+
+/// <summary>
+/// Owns the complete Core watchdog lifecycle. Host-specific code supplies boot facts,
+/// component observations, load samples, command execution, and notification delivery.
+/// </summary>
+public sealed class OrchestratorRuntimeLoop(
+    OrchestratorConfiguration configuration,
+    StartupReconciliationPipeline startupReconciliation,
+    ISystemBootSnapshotProvider bootSnapshotProvider,
+    IComponentFactObserver componentObserver,
+    RecoveryStateCoordinator recoveryCoordinator,
+    DagLaunchScheduler launchScheduler,
+    DiagnosticNotificationDispatcher notifications,
+    IOrchestratorClock? clock = null,
+    int maximumConcurrentObservations = 8)
+{
+    private readonly OrchestratorConfiguration _configuration =
+        configuration ?? throw new ArgumentNullException(nameof(configuration));
+    private readonly StartupReconciliationPipeline _startup =
+        startupReconciliation ?? throw new ArgumentNullException(nameof(startupReconciliation));
+    private readonly ISystemBootSnapshotProvider _boot =
+        bootSnapshotProvider ?? throw new ArgumentNullException(nameof(bootSnapshotProvider));
+    private readonly IComponentFactObserver _observer =
+        componentObserver ?? throw new ArgumentNullException(nameof(componentObserver));
+    private readonly RecoveryStateCoordinator _recovery =
+        recoveryCoordinator ?? throw new ArgumentNullException(nameof(recoveryCoordinator));
+    private readonly DagLaunchScheduler _scheduler =
+        launchScheduler ?? throw new ArgumentNullException(nameof(launchScheduler));
+    private readonly DiagnosticNotificationDispatcher _notifications =
+        notifications ?? throw new ArgumentNullException(nameof(notifications));
+    private readonly IOrchestratorClock _clock = clock ?? new SystemOrchestratorClock();
+    private readonly int _maximumConcurrentObservations = maximumConcurrentObservations >= 1
+        ? maximumConcurrentObservations
+        : throw new ArgumentOutOfRangeException(nameof(maximumConcurrentObservations));
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var stabilization = TimeSpan.FromSeconds(_configuration.General.InitialStabilizationSeconds);
+        if (stabilization > TimeSpan.Zero)
+            await _clock.DelayAsync(stabilization, cancellationToken).ConfigureAwait(false);
+
+        var bootSnapshot = await _boot.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        var gate = await _startup.RunAsync(bootSnapshot, cancellationToken).ConfigureAwait(false);
+        PublishGateEvent(gate);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var cycleStarted = _clock.GetTimestamp();
+            RecoveryStateSnapshot? snapshot = null;
+            IReadOnlyDictionary<string, ComponentObservedFact> observations =
+                new Dictionary<string, ComponentObservedFact>(StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                observations = await ObserveAllAsync(cancellationToken).ConfigureAwait(false);
+
+                if (gate.UnresolvedComponentIds.Count > 0)
+                {
+                    gate = await _startup.ReconcileOutstandingAsync(gate, cancellationToken).ConfigureAwait(false);
+                    PublishGateEvent(gate);
+                }
+
+                try
+                {
+                    snapshot = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false);
+                    if (snapshot is null)
+                        throw new RecoveryStateCorruptException("Recovery state is missing during watchdog cycle.");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    gate = CloseGateForStorageFailure(gate, exception, "RecoveryStateLoadFailed");
+                    PublishGateEvent(gate);
+                }
+
+                if (snapshot is not null)
+                {
+                    var result = await _scheduler.ScheduleAsync(
+                        new SchedulingCycleContext(gate, _configuration.Components, observations,
+                            snapshot, _clock.UtcNow.ToUniversalTime()),
+                        cancellationToken).ConfigureAwait(false);
+                    PublishSchedulingEvents(result, snapshot);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                gate = CloseGateForStorageFailure(gate, exception, "WatchdogCycleFailed");
+                PublishGateEvent(gate);
+            }
+
+            var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
+            var elapsed = _clock.GetElapsedTime(cycleStarted);
+            var remaining = interval - elapsed;
+            if (remaining > TimeSpan.Zero)
+                await _clock.DelayAsync(remaining, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, ComponentObservedFact>> ObserveAllAsync(
+        CancellationToken cancellationToken)
+    {
+        using var concurrency = new SemaphoreSlim(_maximumConcurrentObservations, _maximumConcurrentObservations);
+        var tasks = _configuration.Components
+            .Where(component => component.Enabled)
+            .Select(async component =>
+            {
+                await concurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    return await ObserveOneAsync(component, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    concurrency.Release();
+                }
+            });
+        var facts = await Task.WhenAll(tasks).ConfigureAwait(false);
+        return facts.ToDictionary(fact => fact.ComponentId, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task<ComponentObservedFact> ObserveOneAsync(
+        ComponentConfiguration component,
+        CancellationToken cancellationToken)
+    {
+        var timeoutSeconds = component.ReadinessTimeoutSeconds ??
+            _configuration.General.ReadinessTimeoutSeconds;
+        var timeout = TimeSpan.FromSeconds(timeoutSeconds);
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+
+        try
+        {
+            var fact = await _observer.ObserveAsync(component.Id, timeoutSource.Token)
+                .WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            if (fact is null ||
+                !string.Equals(fact.ComponentId, component.Id, StringComparison.OrdinalIgnoreCase) ||
+                fact.ObservedAtUtc.Kind != DateTimeKind.Utc)
+            {
+                return UnknownFact(component.Id, "Observer returned an invalid component identity or timestamp.");
+            }
+            return fact;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            timeoutSource.Cancel();
+            return UnknownFact(component.Id, $"Observation exceeded its {timeout.TotalSeconds:0}-second timeout.");
+        }
+        catch (OperationCanceledException)
+        {
+            return UnknownFact(component.Id, $"Observation was cancelled after its {timeout.TotalSeconds:0}-second timeout.");
+        }
+        catch (Exception exception)
+        {
+            return UnknownFact(component.Id, "Observation failed: " + exception.Message);
+        }
+    }
+
+    private ComponentObservedFact UnknownFact(string componentId, string diagnostic) =>
+        new(componentId, ServiceStatus.Unknown, ReadinessStatus.Unknown,
+            _clock.UtcNow.UtcDateTime, diagnostic);
+
+    private StartupGateState CloseGateForStorageFailure(
+        StartupGateState gate,
+        Exception exception,
+        string eventCode)
+    {
+        var unresolved = new HashSet<string>(gate.UnresolvedComponentIds, StringComparer.OrdinalIgnoreCase);
+        foreach (var component in _configuration.Components.Where(component => component.Enabled))
+            unresolved.Add(component.Id);
+
+        var item = new OrchestratorEvent(Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(),
+            "orchestrator", null, eventCode, "Critical",
+            "Watchdog has closed the SCM gate after a durable-state or cycle failure: " + exception.Message,
+            OrchestratorEventSeverity.Critical);
+        _notifications.TryEnqueue(item);
+
+        return gate with
+        {
+            CanExecuteScmCommands = false,
+            IsIntentReconciliationCompleted = false,
+            UnresolvedComponentIds = unresolved,
+            SummaryReason = item.Reason
+        };
+    }
+
+    private void PublishGateEvent(StartupGateState gate)
+    {
+        var state = gate.CanExecuteScmCommands ? "Open" :
+            gate.RestartKind == RestartKind.Indeterminate ? "Indeterminate" : "Closed";
+        var severity = gate.CanExecuteScmCommands ? OrchestratorEventSeverity.Information :
+            gate.RestartKind == RestartKind.Indeterminate ? OrchestratorEventSeverity.Critical :
+            OrchestratorEventSeverity.Warning;
+        _notifications.TryEnqueue(new OrchestratorEvent(
+            Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), "startup-gate", null,
+            "StartupGateChanged", state, gate.SummaryReason, severity));
+    }
+
+    private void PublishSchedulingEvents(SchedulingCycleResult result, RecoveryStateSnapshot snapshot)
+    {
+        foreach (var component in result.Components.Values)
+        {
+            if (component.Status is not (ScheduledComponentStatus.Critical or
+                ScheduledComponentStatus.Healthy or ScheduledComponentStatus.DeferredByLoad))
+                continue;
+
+            snapshot.Incidents.TryGetValue(component.ComponentId, out var incident);
+            var severity = component.Status == ScheduledComponentStatus.Critical
+                ? OrchestratorEventSeverity.Critical
+                : component.Status == ScheduledComponentStatus.DeferredByLoad
+                    ? OrchestratorEventSeverity.Warning
+                    : OrchestratorEventSeverity.Information;
+            _notifications.TryEnqueue(new OrchestratorEvent(
+                Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), component.ComponentId,
+                incident?.IncidentId, "ComponentState", component.Status.ToString(),
+                component.Reason, severity));
+        }
+
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            snapshot.Incidents.TryGetValue(diagnostic.ComponentId, out var incident);
+            _notifications.TryEnqueue(new OrchestratorEvent(
+                Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), diagnostic.ComponentId,
+                incident?.IncidentId, diagnostic.EventCode, diagnostic.EventCode,
+                diagnostic.Reason, OrchestratorEventSeverity.Warning));
+        }
+    }
+}

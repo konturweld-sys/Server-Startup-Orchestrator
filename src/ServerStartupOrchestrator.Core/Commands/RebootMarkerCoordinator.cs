@@ -45,8 +45,11 @@ public sealed class RebootMarkerCoordinator(
                 return Failure("Состояние восстановления не прошло проверку целостности; изменение отклонено.");
 
             var baseline = current.BootBaseline;
-            if (baseline is null || string.IsNullOrWhiteSpace(baseline.LastKnownBootId))
-                return Failure("BootBaseline отсутствует или недостоверен. Маркер плановой перезагрузки не создан.");
+            if (baseline is null ||
+                string.IsNullOrWhiteSpace(baseline.LastKnownBootId) ||
+                current.LastBootSession is null ||
+                current.LastBootSession.RestartKind == RestartKind.Indeterminate)
+                return Failure("BootBaseline отсутствует или результат классификации загрузки недостоверен (Indeterminate). Маркер плановой перезагрузки не создан.");
 
             var now = _timeProvider.GetUtcNow().ToUniversalTime();
             if (now < current.SavedAtUtc) now = current.SavedAtUtc;

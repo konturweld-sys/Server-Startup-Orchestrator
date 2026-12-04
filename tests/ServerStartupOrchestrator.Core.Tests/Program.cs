@@ -142,7 +142,8 @@ var tests = new (string Name, Action Run)[]
     ("Status diagnostics are HTML encoded", BotCommandRouterTests.All[8].Run),
     ("Cancel without marker does not write or increment generation", BotCommandRouterTests.All[9].Run),
     ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[10].Run),
-    ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run)
+    ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run),
+    ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run)
 };
 
 var failures = new List<string>();

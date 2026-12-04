@@ -24,7 +24,8 @@ public static class BotCommandRouterTests
         ("Status diagnostics are HTML encoded", DiagnosticsAreHtmlEncoded),
         ("Cancel without marker does not write or increment generation", CancelWithoutMarkerIsNoOp),
         ("Generation conflict is retried against a fresh read", GenerationConflictIsRetried),
-        ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat)
+        ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat),
+        ("Plan reboot rejects indeterminate boot reconciliation", PlanRebootRejectsIndeterminateBoot)
     ];
 
     private static void UnauthorizedChatIsIgnored()
@@ -165,6 +166,18 @@ public static class BotCommandRouterTests
         Equal(false, second.ShouldReply);
     }
 
+    private static void PlanRebootRejectsIndeterminateBoot()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true, indeterminateBoot: true));
+        var coordinator = new RebootMarkerCoordinator(store, 120, new FixedTimeProvider(Now));
+        var result = coordinator.ScheduleAsync(10, "maintenance", CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+
+        Equal(false, result.Succeeded);
+        Contains("Indeterminate", result.Message);
+        Equal(0, store.SaveCount);
+    }
+
     private static BotCommandRouter CreateRouter(
         MemoryStore store,
         IRuntimeStatusProvider? provider = null) =>
@@ -179,7 +192,7 @@ public static class BotCommandRouterTests
     private static IncomingBotCommand Command(long chatId, string text, DateTimeOffset? sentAt = null) =>
         new(chatId, 42, text, sentAt ?? Now);
 
-    private static RecoveryStateSnapshot CreateState(bool withBaseline, bool withIncident = false)
+    private static RecoveryStateSnapshot CreateState(bool withBaseline, bool withIncident = false, bool indeterminateBoot = false)
     {
         var baseline = withBaseline
             ? new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1)
@@ -194,7 +207,14 @@ public static class BotCommandRouterTests
             Now,
             incidents,
             new Dictionary<string, RecoveryActionIntent>(StringComparer.OrdinalIgnoreCase),
-            baseline);
+            baseline,
+            null,
+            withBaseline
+                ? new OsBootSessionState(
+                    indeterminateBoot ? RestartKind.Indeterminate : RestartKind.OrchestratorRestartOnly,
+                    Now,
+                    "test boot classification")
+                : null);
     }
 
     private static RuntimeStatusSnapshot CreateStatusSnapshot(string diagnostic) =>

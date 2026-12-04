@@ -1,0 +1,134 @@
+# Server Startup Orchestrator 1.0 — Specification
+
+**Status:** Approved design baseline. Implementation and deployment are not yet authorized.
+
+## 1. Purpose
+
+Provide ordered startup, continuous readiness monitoring, and bounded recovery for selected infrastructure services on the Windows Server 2025 host.
+
+## 2. Operating model
+
+- The orchestrator runs as a separate, continuously running Windows service.
+- It performs an initial startup reconciliation and then periodic monitoring.
+- Default monitoring interval: 30 seconds.
+- It starts only components that are stopped and whose prerequisites are ready.
+- A running but not-ready component is rechecked before recovery is considered.
+- A component failure must not trigger a blanket restart of unrelated components.
+- After three unsuccessful recovery attempts, record a critical failure and continue monitoring independent components.
+
+## 3. Recovery policy
+
+Approved baseline values:
+
+| Setting | Value |
+|---|---:|
+| Monitoring interval | 30 seconds |
+| TCP probe timeout | 3 seconds |
+| SQL probe timeout | 5 seconds |
+| RabbitMQ probe timeout | 10 seconds |
+| Gitea HTTP probe timeout | 5 seconds |
+| Service start/readiness allowance | 120 seconds (must be configurable and separately modeled) |
+| Recovery attempts | 3 |
+| Delay between attempts | 30 seconds |
+| Cooldown after exhausted attempts | 300 seconds |
+
+The implementation must distinguish Windows service start timeout from application-readiness timeout. The 120-second value is a starting default, not a guarantee that every application will be ready within that period.
+
+When recovery attempts are exhausted:
+1. classify the component as critically unavailable;
+2. attempt Telegram notification;
+3. write a Windows Event Log event;
+4. write a detailed entry to the orchestrator file log;
+5. continue monitoring other independent components.
+
+If a dependency is unavailable, do not start its dependent component. Recover the dependency first, then re-evaluate dependents.
+
+The orchestrator must not continuously restart a component in a tight loop. Cooldown and retry state must be persisted or otherwise protected against service restarts causing immediate retry storms.
+
+## 4. Notification and logging order
+
+The administrator notification channel is a dedicated Telegram bot.
+
+For a critical event, the logical order is:
+1. attempt Telegram delivery;
+2. write to Windows Event Log;
+3. write detailed event data to the orchestrator's own log.
+
+Telegram delivery must be bounded by a timeout and retry policy. A Telegram outage must never block service monitoring or recovery. Failed deliveries must be queued for later retry. Logging must still occur if Telegram is unavailable; this is a resilience exception to the preferred ordering, not a reason to suppress local records.
+
+No token, password, connection secret, or decrypted configuration value may be written to either log.
+
+## 5. Configuration
+
+All operational settings are to be provided through an INI file at:
+
+`C:\ProgramData\ServerStartupOrchestrator\ServerStartupOrchestrator.ini`
+
+Approved sections:
+
+- `[General]` — enablement, polling interval, startup timeout, retry count, retry interval, cooldown.
+- `[Telegram]` — enablement, encrypted bot token, administrator chat ID, request timeout, delivery attempts, retry interval.
+- `[Logging]` — Windows Event Log switch, file logging switch, log directory.
+
+The bot token is stored encrypted using Windows DPAPI. The repository and INI template must contain only an empty placeholder or clearly marked sample ciphertext, never a real token.
+
+The DPAPI protection scope, service identity, and secure token-provisioning workflow must be finalized before implementing credential handling. The service must not depend on a plaintext token in command-line arguments, environment variables, logs, or files.
+
+## 6. Protected production configuration
+
+Without explicit user authorization, the orchestrator must not:
+- change service startup types;
+- modify Windows Service Control Manager recovery actions;
+- change service logon accounts;
+- change ports or application configuration;
+- install, remove, or reconfigure production services;
+- stop or restart healthy services;
+- create a second RAS service or startup mechanism;
+- change the installed 1C platform from 8.3.12.1529.
+
+A maintenance/pause mode must be available so that intentional administrator maintenance is not interpreted as an unexpected failure.
+
+## 7. Monitored components and known probes
+
+| Component | Known readiness evidence | Dependency status |
+|---|---|---|
+| SQL Server `MSSQLSERVER` | Successful `sqlcmd` query; TCP 1433 | Root dependency |
+| SQL Server `SQLEXPRESS` | Successful `sqlcmd` query; dynamic TCP port read from SQL registry configuration | Independent SQL instance |
+| RabbitMQ | `rabbitmq-diagnostics -q check_running` | No application dependency confirmed yet |
+| 1C agent | Service and TCP 1540 | Exact SQL dependency to confirm |
+| 1C cluster manager | `rmngr.exe` and TCP 1541 | 1C agent |
+| 1C RAS | Existing service `1C_RAS_8.3.12.1529` and TCP 1545 | 1C agent |
+| 1C worker | `rphost.exe` and a listening port in 1560–1591 | Cluster manager |
+| SOLIDWORKS PDM Archive Server | `ArchiveServerService`, process, TCP 3030 | SQL dependency to confirm |
+| SOLIDWORKS PDM Database Server | `ConisioDbServer` service and process | SQL dependency to confirm; no listener was observed |
+| SOLIDWORKS Manage Email Server | `EmailServerService` service and process | Exact dependencies and application probe to confirm |
+| Gitea | HTTP `/api/healthz` returns 200; TCP 3000 | `MSSQLSERVER` at `127.0.0.1:1433` |
+
+Service state and process existence alone are not sufficient application-readiness checks where a reliable application-level probe is available.
+
+## 8. Verified environment facts
+
+- Host: `WIN-VAJ2LG8GNKM`, Windows Server 2025.
+- SQL Server 2022 default instance listens on TCP 1433; query via `sqlcmd -S localhost -E` succeeded.
+- SQL Server 2022 Express listens on a dynamic port currently observed as 50414; query via `sqlcmd -S localhost\\SQLEXPRESS -E` succeeded. The port must be discovered dynamically.
+- RabbitMQ 4.3.2 passed `rabbitmq-diagnostics -q ping` and `check_running`.
+- 1C platform path is `C:\Program Files\1cv8\8.3.12.1529\bin\`; agent port 1540, cluster manager port 1541, RAS port 1545, worker range 1560–1591.
+- RAS is already a separate automatic Windows service. Reuse and monitor it; do not create another mechanism.
+- Archive Server listens on TCP 3030.
+- Gitea listens on TCP 3000 and its `/api/healthz` endpoint returned HTTP 200.
+- Gitea database type is `mssql`, configured endpoint `127.0.0.1:1433`.
+- Recent seven-day Windows event checks found no matching Service Control Manager or application error events for the inspected PDM/Manage services.
+- Existing Gitea SCM recovery policy has three restart actions at 60-second intervals. Preserve it.
+- Existing EmailServerService recovery configuration is unusual (runs `SC START EmailServerService` after 60 seconds). Preserve it and do not overwrite it.
+- ArchiveServerService and ConisioDbServer currently have no configured SCM failure actions. Do not change this without separate approval.
+
+## 9. Outstanding design/verification items
+
+Before production implementation, resolve:
+- the exact SQL dependencies of each 1C/PDM/Manage component;
+- a meaningful application-level readiness test for ConisioDbServer and EmailServerService;
+- the Gitea SQL connection readiness and authentication behavior under the service identity;
+- the worker-port detection method for 1C;
+- the service identity and DPAPI scope;
+- the token provisioning and chat-ID validation workflow;
+- maintenance mode semantics and safe behavior after controller restarts.

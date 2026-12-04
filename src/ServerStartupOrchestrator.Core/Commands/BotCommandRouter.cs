@@ -317,14 +317,14 @@ public sealed class BotCommandRouter(
         var snapshot = _statusProvider.GetCurrentSnapshot();
         var dryRun = snapshot is null ? "unknown" : snapshot.DryRun.ToString().ToLowerInvariant();
         var actionsEnabled = snapshot is null ? "unknown" : snapshot.ActionsEnabled.ToString().ToLowerInvariant();
-        return "<b>Команды оркестратора</b>\\n" +
-            "/status — состояние последнего такта\\n" +
-            "/incident <ComponentId или IncidentId> — активный инцидент\\n" +
-            "/plan-reboot <минуты> [причина] — отметить плановую перезагрузку\\n" +
-            "/cancel-reboot — отменить маркер перезагрузки\\n" +
-            "/help — эта справка\\n\\n" +
-            $"DryRun: <b>{dryRun}</b>\\n" +
-            $"ActionsEnabled: <b>{actionsEnabled}</b>\\n" +
+        return "<b>Команды оркестратора</b>\n" +
+            "/status — состояние последнего такта\n" +
+            "/incident <ComponentId или IncidentId> — активный инцидент\n" +
+            "/plan-reboot <минуты> [причина] — отметить плановую перезагрузку\n" +
+            "/cancel-reboot — отменить маркер перезагрузки\n" +
+            "/help — эта справка\n\n" +
+            $"DryRun: <b>{dryRun}</b>\n" +
+            $"ActionsEnabled: <b>{actionsEnabled}</b>\n" +
             $"Лимит: {_options.CommandRateLimitSeconds} сек.; срок маркера: до {_options.MaxRebootMarkerMinutes} мин.";
     }
 

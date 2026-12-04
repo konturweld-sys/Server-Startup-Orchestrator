@@ -28,7 +28,7 @@ internal static class StartupReconciliationPipelineTests
             "Gate did not open after durable healthy reconciliation.");
         var incident = store.Snapshot!.Incidents["gitea"];
         Check(!incident.IsOpen, "Healthy incident was not closed.");
-        Check(incident.LastReconciledActionId == actionId &&
+        Check(incident.LastActionId == actionId &&
               incident.LastActionResolution == RecoveryActionResolution.ConfirmedExecuted,
             "ConfirmedExecuted outcome was not persisted.");
         Check(store.Snapshot.PendingActions.Count == 0, "Prepared intent was not removed.");
@@ -44,7 +44,7 @@ internal static class StartupReconciliationPipelineTests
         var incident = store.Snapshot!.Incidents["gitea"];
         Check(incident.IsOpen && incident.AttemptsIssued == 0 && !incident.AttemptInProgress,
             "Prepared abort changed attempt accounting or closed the incident.");
-        Check(incident.LastReconciledActionId == actionId &&
+        Check(incident.LastActionId == actionId &&
               incident.LastActionResolution == RecoveryActionResolution.UnconfirmedAborted,
             "UnconfirmedAborted outcome was not persisted.");
         Check(store.Snapshot.PendingActions.Count == 0, "Aborted Prepared intent remains pending.");
@@ -58,7 +58,7 @@ internal static class StartupReconciliationPipelineTests
         var incident = store.Snapshot!.Incidents["gitea"];
         Check(incident.IsOpen && incident.IsCritical && incident.AttemptsIssued == 3,
             "Exhausted Issued attempt did not latch Critical.");
-        Check(incident.LastReconciledActionId == actionId &&
+        Check(incident.LastActionId == actionId &&
               incident.LastActionResolution == RecoveryActionResolution.FailedAfterIssue,
             "FailedAfterIssue outcome was not persisted.");
         Check(store.Snapshot.PendingActions.Count == 0, "Failed Issued intent remains pending.");

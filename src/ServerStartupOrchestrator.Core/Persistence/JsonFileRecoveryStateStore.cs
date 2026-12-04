@@ -112,10 +112,15 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
         }
         finally
         {
-            if (temporaryPath is not null && File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-
-            _gate.Release();
+            try
+            {
+                if (temporaryPath is not null && File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
     }
 

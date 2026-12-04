@@ -115,7 +115,14 @@ var tests = new (string Name, Action Run)[]
     ("Pipeline aborts on reconciliation persistence failure", StartupReconciliationPipelineTests.All[4].Run),
     ("Pipeline keeps first baseline pass observation-only", StartupReconciliationPipelineTests.All[5].Run),
     ("Pipeline persists Running-but-NotReady and keeps the gate closed", StartupReconciliationPipelineTests.All[6].Run),
-    ("Pipeline gates dependent components when prerequisite is unresolved", StartupReconciliationPipelineTests.All[7].Run)
+    ("Pipeline gates dependent components when prerequisite is unresolved", StartupReconciliationPipelineTests.All[7].Run),
+    ("Closed global gate blocks SCM while observations remain projected", DagLaunchSchedulerTests.All[0].Run),
+    ("ObserveOnly never triggers a start", DagLaunchSchedulerTests.All[1].Run),
+    ("A blocked dependency branch does not stop an independent branch", DagLaunchSchedulerTests.All[2].Run),
+    ("Running but NotReady parent holds its child", DagLaunchSchedulerTests.All[3].Run),
+    ("Unknown or excessive load defers without timeout force-start", DagLaunchSchedulerTests.All[4].Run),
+    ("High load does not degrade an already healthy parent", DagLaunchSchedulerTests.All[5].Run),
+    ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run)
 };
 
 var failures = new List<string>();

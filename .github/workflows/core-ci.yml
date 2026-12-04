@@ -46,7 +46,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build Windows Worker Service
-        run: dotnet build src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj --configuration Release
+        run: dotnet build ServerStartupOrchestrator.sln --configuration Release
 
       - name: Run Worker host smoke test
         run: dotnet run --no-build --configuration Release --project src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj -- --smoke-test

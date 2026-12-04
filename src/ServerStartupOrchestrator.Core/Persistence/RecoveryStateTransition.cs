@@ -1,0 +1,152 @@
+using ServerStartupOrchestrator.Core.Domain;
+
+namespace ServerStartupOrchestrator.Core.Persistence;
+
+/// <summary>
+/// Pure immutable transitions for the durable recovery snapshot. The host must
+/// persist each returned snapshot before crossing the corresponding side-effect
+/// boundary (SCM start request).
+/// </summary>
+public static class RecoveryStateTransition
+{
+    public static RecoveryStateSnapshot PrepareStart(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        Guid actionId,
+        RecoveryAttemptPolicy policy,
+        DateTimeOffset preparedAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(preparedAtUtc, nameof(preparedAtUtc));
+
+        if (!RecoveryStateSnapshotValidator.IsValidComponentId(componentId))
+            throw new ArgumentException("Component ID must use lowercase kebab-case.", nameof(componentId));
+        if (actionId == Guid.Empty)
+            throw new ArgumentException("Action ID cannot be empty.", nameof(actionId));
+        if (snapshot.PendingActions.ContainsKey(componentId))
+            throw new InvalidOperationException($"Component '{componentId}' already has a pending action.");
+
+        var incidents = Copy(snapshot.Incidents);
+        var incident = incidents.TryGetValue(componentId, out var existing) && existing.IsOpen
+            ? existing
+            : RecoveryIncidentState.StartNewIncident();
+
+        var decision = RecoveryAttemptEvaluator.Evaluate(incident, policy, preparedAtUtc);
+        if (decision != RecoveryAttemptDecision.Allowed)
+            throw new InvalidOperationException($"A start action cannot be prepared while the recovery decision is '{decision}'.");
+
+        var pending = Copy(snapshot.PendingActions);
+        pending.Add(componentId, RecoveryActionIntent.Prepare(actionId, componentId, preparedAtUtc));
+        incidents[componentId] = incident;
+
+        return snapshot.Next(preparedAtUtc, incidents, pending);
+    }
+
+    public static RecoveryStateSnapshot MarkStartIssued(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        Guid actionId,
+        RecoveryAttemptPolicy policy,
+        DateTimeOffset issuedAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(issuedAtUtc, nameof(issuedAtUtc));
+
+        if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
+            intent.ActionId != actionId ||
+            intent.Phase != RecoveryActionPhase.Prepared)
+        {
+            throw new InvalidOperationException("The matching Prepared action intent was not found.");
+        }
+
+        if (!snapshot.Incidents.TryGetValue(componentId, out var incident))
+            throw new InvalidOperationException($"Recovery incident '{componentId}' was not found.");
+
+        var updatedIncident = RecoveryAttemptEvaluator.RecordStartIssued(
+            incident, policy, issuedAtUtc);
+        var updatedIntent = intent.MarkIssued(issuedAtUtc);
+
+        var incidents = Copy(snapshot.Incidents);
+        incidents[componentId] = updatedIncident;
+
+        var pending = Copy(snapshot.PendingActions);
+        pending[componentId] = updatedIntent;
+
+        return snapshot.Next(issuedAtUtc, incidents, pending);
+    }
+
+    public static RecoveryStateSnapshot CompleteIssuedAction(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        Guid actionId,
+        RecoveryAttemptOutcome outcome,
+        RecoveryAttemptPolicy policy,
+        DateTimeOffset completedAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(completedAtUtc, nameof(completedAtUtc));
+
+        if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
+            intent.ActionId != actionId ||
+            intent.Phase != RecoveryActionPhase.Issued)
+        {
+            throw new InvalidOperationException("The matching Issued action intent was not found.");
+        }
+
+        if (!snapshot.Incidents.TryGetValue(componentId, out var incident))
+            throw new InvalidOperationException($"Recovery incident '{componentId}' was not found.");
+
+        var updatedIncident = RecoveryAttemptEvaluator.CompleteAttempt(
+            incident, outcome, policy);
+
+        var incidents = Copy(snapshot.Incidents);
+        incidents[componentId] = updatedIncident;
+
+        var pending = Copy(snapshot.PendingActions);
+        pending.Remove(componentId);
+
+        return snapshot.Next(completedAtUtc, incidents, pending);
+    }
+
+    /// <summary>
+    /// Closes the incident after a fresh watchdog observation confirms Healthy.
+    /// This also clears a Prepared/Issued intent left by a controller interruption.
+    /// </summary>
+    public static RecoveryStateSnapshot CloseAfterHealthy(
+        RecoveryStateSnapshot snapshot,
+        string componentId,
+        DateTimeOffset healthyAtUtc)
+    {
+        EnsureValidSnapshot(snapshot);
+        EnsureUtc(healthyAtUtc, nameof(healthyAtUtc));
+
+        if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || !incident.IsOpen)
+            throw new InvalidOperationException($"No open recovery incident exists for '{componentId}'.");
+
+        var incidents = Copy(snapshot.Incidents);
+        incidents[componentId] = RecoveryAttemptEvaluator.CloseAfterHealthy(incident);
+
+        var pending = Copy(snapshot.PendingActions);
+        pending.Remove(componentId);
+
+        return snapshot.Next(healthyAtUtc, incidents, pending);
+    }
+
+    private static void EnsureValidSnapshot(RecoveryStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var validation = RecoveryStateSnapshotValidator.Validate(snapshot);
+        if (!validation.IsValid)
+            throw new InvalidOperationException(
+                "Recovery state snapshot is invalid: " + string.Join(" ", validation.Errors));
+    }
+
+    private static void EnsureUtc(DateTimeOffset value, string parameterName)
+    {
+        if (value.Offset != TimeSpan.Zero)
+            throw new ArgumentException("Timestamp must be UTC.", parameterName);
+    }
+
+    private static Dictionary<string, T> Copy<T>(IReadOnlyDictionary<string, T> source) =>
+        new(source, StringComparer.OrdinalIgnoreCase);
+}

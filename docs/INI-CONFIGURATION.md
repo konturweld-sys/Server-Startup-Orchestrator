@@ -1,6 +1,6 @@
 # INI Configuration Contract
 
-**Status:** Proposed configuration contract for review. This is a documentation example, not a production-ready configuration file. No credentials or real chat identifiers belong in the repository.
+**Status:** Implemented INI contract used by the Worker. This document remains a configuration template, not a production-ready configuration file. No credentials or real chat identifiers belong in the repository.
 
 ## 1. File location and loading
 
@@ -43,7 +43,7 @@ The semantic loader then:
 - validates component kind, required service/process identity, action-policy compatibility, dependency references, SQL connection-string syntax, and probe-specific endpoint fields; `ApplicationEndpoint` requires an HTTP(S) URL or a complete TCP host/port pair;
 - returns an immutable configuration snapshot only when the entire document is valid. On any error, no configuration snapshot is returned.
 
-The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.
+The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: no runtime loop or service-control action is started. The Worker writes Warning/Critical events to Windows Event Log before queueing them for Telegram. Telegram records are removed only after a successful Telegram API response. `FileLogEnabled`, `MinimumLevel`, `MaxFileSizeMB`, and `RetainedFileCount` are parsed but a rolling file logger is not yet wired; do not treat those settings as active until a separate implementation is accepted.
 
 ## 2. Section contract
 
@@ -92,7 +92,7 @@ Maintenance is an action-suppression gate. Read-only probes may continue. Do not
 | `NotificationQueueCapacity` | Integer | `256` | Maximum in-memory Core notification queue size; allowed 16–10000; overflow drops oldest |
 | `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Reserved for the future durable Worker outbox; Core currently uses a bounded in-memory channel |
 
-The token protection scope and provisioning identity remain undecided until the service account is selected. The template intentionally contains no sample ciphertext that could be mistaken for a usable secret. The chat ID is not a password, but it is still deployment-specific configuration and must not be committed.
+`EncryptedBotToken` is Base64-encoded DPAPI ciphertext protected with `DataProtectionScope.CurrentUser`. Provisioning must therefore protect the token under the same Windows identity that will run the service. The Worker fails closed if decryption fails. The template intentionally contains no sample ciphertext that could be mistaken for a usable secret. The Worker protects the INI file and State/Outbox/Logs directories with explicit NTFS ACLs for SYSTEM, Administrators, and the current service identity. The chat ID is not a password, but it is still deployment-specific configuration and must not be committed.
 
 ### `[Logging]`
 

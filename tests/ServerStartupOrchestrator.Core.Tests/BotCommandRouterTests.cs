@@ -18,6 +18,8 @@ public static class BotCommandRouterTests
         ("Plan reboot commits marker with the next generation", PlanRebootCommitsNextGeneration),
         ("Plan reboot rejects a missing boot baseline", PlanRebootRequiresBootBaseline),
         ("Cancel without a marker does not write or increment generation", CancelWithoutMarkerIsNoOp),
+        ("Cancel with a marker commits one generation and clears it", CancelWithMarkerCommits),
+        ("Generation conflict reloads and rebuilds the marker transaction", GenerationConflictRetriesWithFreshSnapshot),
         ("Incident output safely encodes dynamic HTML", IncidentOutputEncodesHtml)
     ];
 
@@ -124,6 +126,37 @@ public static class BotCommandRouterTests
         Equal(0, store.SaveCount);
     }
 
+    private static void CancelWithMarkerCommits()
+    {
+        var initial = ValidState();
+        var marker = new PlannedRebootMarker(
+            Guid.Parse("70000000-0000-0000-0000-000000000001"),
+            "boot-1", Start, Start.AddMinutes(10), "maintenance");
+        var state = new RecoveryStateSnapshot(
+            RecoveryStateSnapshot.CurrentSchemaVersion, 1, Start,
+            initial.Incidents, initial.PendingActions, initial.BootBaseline, marker);
+        var store = new MemoryStore(state);
+        var result = new RebootMarkerCoordinator(store, () => Start.AddMinutes(1))
+            .CancelAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, result.Succeeded);
+        Equal(2L, result.Snapshot!.Generation);
+        Equal(null, result.Snapshot.ActiveRebootMarker);
+        Equal(1, store.SaveCount);
+    }
+
+    private static void GenerationConflictRetriesWithFreshSnapshot()
+    {
+        var store = new MemoryStore(ValidState()) { ConflictNextSave = true };
+        var result = new RebootMarkerCoordinator(store, () => Start.AddMinutes(1))
+            .ScheduleAsync(10, 120, "maintenance", CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+
+        Equal(true, result.Succeeded);
+        Equal(3L, result.Snapshot!.Generation);
+        Equal(1, store.SaveCount);
+    }
+
     private static void IncidentOutputEncodesHtml()
     {
         var incident = RecoveryIncidentState.StartNewIncident(Start);
@@ -191,7 +224,7 @@ public static class BotCommandRouterTests
     {
         public RecoveryStateSnapshot? Snapshot { get; private set; } = initial;
         public int SaveCount { get; private set; }
-        public int LoadCount { get; private set; }
+        public int LoadCount { get; private set; }\n        public bool ConflictNextSave { get; set; }
 
         public ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken)
         {
@@ -216,6 +249,21 @@ public static class BotCommandRouterTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             var actual = Snapshot?.Generation ?? 0;
+            if (ConflictNextSave)
+            {
+                ConflictNextSave = false;
+                var current = Snapshot!;
+                Snapshot = new RecoveryStateSnapshot(
+                    RecoveryStateSnapshot.CurrentSchemaVersion,
+                    checked(current.Generation + 1),
+                    current.SavedAtUtc,
+                    current.Incidents,
+                    current.PendingActions,
+                    current.BootBaseline,
+                    current.ActiveRebootMarker,
+                    current.LastBootSession);
+                throw new RecoveryStateConcurrencyException(expectedGeneration, Snapshot.Generation);
+            }
             if (actual != expectedGeneration)
                 throw new RecoveryStateConcurrencyException(expectedGeneration, actual);
             if (snapshot.Generation != expectedGeneration + 1)

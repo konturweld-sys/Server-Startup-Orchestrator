@@ -208,6 +208,11 @@ public static class IniConfigurationLoader
         var queueCapacity = Integer(section, "NotificationQueueCapacity", 256, 16, 10000, errors);
         var queue = Text(section, "QueueDirectory",
             @"C:\ProgramData\ServerStartupOrchestrator\Notifications", errors);
+        var interactive = Boolean(section, "EnableInteractiveCommands", false, errors);
+        var allowedUserIds = ParseLongList(section, "AllowedUserIds", errors);
+        var commandRateLimit = Integer(section, "CommandRateLimitSeconds", 3, 1, 3600, errors);
+        var maxCommandAge = Integer(section, "MaxCommandAgeSeconds", 60, 1, 3600, errors);
+        var maxRebootMinutes = Integer(section, "MaxRebootMarkerMinutes", 120, 1, 1440, errors);
 
         if (enabled == true && string.IsNullOrWhiteSpace(token))
             errors.Add("[Telegram] EncryptedBotToken is required when Telegram is enabled.");

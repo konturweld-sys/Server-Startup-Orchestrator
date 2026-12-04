@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** functional specification, component state machine, INI contract, and initial component registry recorded; implementation not yet started.
+**Stage:** design baseline includes the functional specification, component state machine, INI contract, initial component registry, and uniform readiness-probe contract. Implementation has not started.
 
 The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -12,6 +12,7 @@ The project repository is the authoritative place for all source code, specifica
 
 - Run the orchestrator as a dedicated, continuously running Windows service.
 - Check application readiness, not only Windows service state.
+- Use explicit `Ready`, `NotReady`, and `Indeterminate` probe outcomes; uncertainty must never be treated as success.
 - Respect component dependencies and recover components independently.
 - Limit recovery to three attempts, then record a critical failure and continue monitoring independent components.
 - Notify the administrator through a dedicated Telegram bot first, then write to the Windows Event Log and the orchestrator's own log.
@@ -36,6 +37,7 @@ The project repository is the authoritative place for all source code, specifica
 - `docs/STATE-MACHINE.md` — component states, transitions, and recovery accounting
 - `docs/INI-CONFIGURATION.md` — INI schema, validation rules, and safety gates
 - `docs/COMPONENT-REGISTRY.md` — monitored components, probes, dependency evidence, and action policies
+- `docs/PROBE-CONTRACTS.md` — uniform readiness result, timeout, cancellation, freshness, and aggregation contract
 - `docs/BUILD-AND-DEPLOYMENT.md` — separation of development workstation and production host
 - `docs/ROADMAP.md` — implementation stages and acceptance gates
 - `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled

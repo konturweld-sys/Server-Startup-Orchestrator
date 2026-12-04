@@ -23,6 +23,8 @@ The current Core baseline defines:
 - ComponentDependencyDefinition, DependencyGraphValidator, and DependencyGraphValidationResult: strict ID/reference validation, duplicate and self-edge detection, required/optional cycle detection, and deterministic prerequisite-first ordering.
 - RecoveryAttemptPolicy, RecoveryIncidentState, and RecoveryAttemptEvaluator: persistable attempt snapshots, cooldown gating, duplicate-action suppression, Critical latching after the configured number of unsuccessful issued attempts, and reset only after confirmed Healthy.
 - IniDocumentParser and immutable IniDocument/IniSection types: UTF-8 BOM-compatible text input, case-insensitive sections/keys, duplicate rejection, line-numbered syntax errors, and preservation of internal value content.
+- IniConfigurationLoader and immutable typed settings: strict known-section/key validation, invariant numeric parsing, bounded values, fail-closed defaults, maintenance reference checks, and Telegram credential requirements.
+- ComponentRegistryLoader and ComponentConfiguration: component field validation, probe-specific endpoint requirements, strict action/kind compatibility, and validated prerequisite-first registry order.
 
 ## 3. Load-window implementation rules
 
@@ -62,7 +64,8 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/ComponentDependencyDefinition.cs`, `DependencyGraphValidator.cs`, and `DependencyGraphValidationResult.cs`
 - `Domain/RecoveryAttemptPolicy.cs`, `RecoveryIncidentState.cs`, `RecoveryAttemptDecision.cs`, and `RecoveryAttemptEvaluator.cs`
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (38 checks)
+- `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (62 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -74,7 +77,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 
 The dependency validator treats required and optional edges as part of one directed graph for cycle detection. Required/optional classification remains available to later orchestration logic; a valid topological order is returned only when the entire graph passes validation.
 
-INI parsing currently covers syntax only. Typed key validation, required/unknown-key checks, numeric ranges, component-section binding, and atomic configuration reload remain pending.
+INI syntax parsing, typed semantic validation, and component-section registry loading are implemented. File I/O, file-change watching, last-known-good snapshot replacement, and atomic configuration reload remain host responsibilities and are not implemented yet.
 
 Recovery accounting is a pure domain layer only. Durable atomic persistence, action reconciliation after a process crash, and service-control execution remain host responsibilities and are not implemented yet.
 
@@ -84,8 +87,8 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 38 current assertions;
-- extend tests for semantic configuration validation and registry file loading;
+- build Core and execute all 62 current assertions;
+- extend tests for file I/O and atomic configuration reload;
 - then create the Windows Worker Service host project.
 
 No production host changes or service installation are part of this stage.

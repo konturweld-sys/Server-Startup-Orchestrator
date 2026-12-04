@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 77 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 78 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -22,7 +22,7 @@ Coverage includes:
 - INI multi-section parsing, optional BOM, case-insensitive lookup, duplicate section/key rejection, key-before-section rejection, malformed header and empty-key rejection, and value-content preservation;
 - semantic configuration defaults, unknown sections/keys, numeric bounds and invariant decimals, maintenance-scope references, Telegram credential requirements, and fail-closed parse behavior;
 - component registry loading, dependency order and reference checks, component ID and probe-specific field validation, unsupported action policies, strict enum names, malformed list rejection, and explicit endpoint requirements for ApplicationEndpoint components; semantic validation of the committed 11-component sample INI;
-- empty and invalid recovery snapshots, Prepared versus Issued attempt accounting, immutable completion/Critical transitions, crash reconciliation for Prepared/Issued actions, Healthy closure, ambiguous-action manual review, and monotonic UTC transition timestamps;
+- empty and invalid recovery snapshots, stable incident IDs/start times across retries, Prepared versus Issued attempt accounting, immutable completion/Critical transitions, crash reconciliation for Prepared/Issued actions, Healthy closure, ambiguous-action manual review, and monotonic UTC transition timestamps;
 - JSON file-store missing-state behavior, durable snapshot round-trip, atomic generation replacement, stale-generation rejection, corrupt JSON rejection, and invalid-snapshot refusal.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.

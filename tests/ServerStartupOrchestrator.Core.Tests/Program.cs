@@ -58,7 +58,9 @@ var tests = new (string Name, Action Run)[]
     ("Registry rejects invalid HTTP URL", RegistryRejectsInvalidHttpUrl),
     ("Registry requires TCP host and port together", RegistryRequiresTcpHostAndPort),
     ("Registry rejects unknown component keys", RegistryRejectsUnknownComponentKey),
-    ("Registry rejects empty dependency list entries", RegistryRejectsEmptyDependencyEntry)
+    ("Registry rejects empty dependency list entries", RegistryRejectsEmptyDependencyEntry),
+    ("Registry rejects numeric enum values", RegistryRejectsNumericEnum),
+    ("Maintenance rejects duplicate component IDs", MaintenanceRejectsDuplicateComponentIds)
 };
 
 var failures = new List<string>();
@@ -583,6 +585,24 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void RegistryRejectsNumericEnum()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "ActionPolicy=ObserveOnly",
+        "ActionPolicy=0"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unsupported value '0'")));
+}
+
+static void MaintenanceRejectsDuplicateComponentIds()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "Scope=All\nComponentIds=",
+        "Scope=Selected\nComponentIds=gitea,gitea"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("ComponentIds contains duplicate items")));
 }
 
 static string ValidIni() => """

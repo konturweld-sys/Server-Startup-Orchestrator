@@ -1,0 +1,235 @@
+using ServerStartupOrchestrator.Core.Commands;
+using ServerStartupOrchestrator.Core.Domain;
+using ServerStartupOrchestrator.Core.Persistence;
+using ServerStartupOrchestrator.Core.Runtime;
+using ServerStartupOrchestrator.Core.Scheduling;
+
+namespace ServerStartupOrchestrator.Core.Tests;
+
+public static class BotCommandRouterTests
+{
+    private static readonly DateTimeOffset Now =
+        DateTimeOffset.Parse("2026-12-04T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+
+    public static IReadOnlyList<(string Name, Action Run)> All { get; } =
+    [
+        ("Unauthorized chat is silently ignored", UnauthorizedChatIsIgnored),
+        ("Status reads the published snapshot without probing", StatusUsesPublishedSnapshot),
+        ("Plan reboot commits marker with next generation", PlanRebootCommitsMarker),
+        ("Plan reboot rejects missing boot baseline", PlanRebootRejectsMissingBaseline),
+        ("Stale message is rejected before state mutation", StaleMessageIsRejected),
+        ("Status diagnostics are HTML encoded", DiagnosticsAreHtmlEncoded),
+        ("Cancel without marker does not write or increment generation", CancelWithoutMarkerIsNoOp),
+        ("Generation conflict is retried against a fresh read", GenerationConflictIsRetried),
+        ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat)
+    ];
+
+    private static void UnauthorizedChatIsIgnored()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(999, "/plan-reboot 10")).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, response.ShouldReply);
+        Equal(0, store.SaveCount);
+    }
+
+    private static void StatusUsesPublishedSnapshot()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var provider = new FixedStatusProvider(CreateStatusSnapshot("<diagnostic>"));
+        var router = CreateRouter(store, provider);
+        var response = router.HandleAsync(Command(100, "/status")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Contains("CPU 12.5%", response.ReplyText);
+        Contains("SCM gate: OPEN", response.ReplyText);
+        Contains("gitea", response.ReplyText);
+    }
+
+    private static void PlanRebootCommitsMarker()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/plan-reboot 15 Windows patching")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Equal(false, response.IsError);
+        Equal(1, store.SaveCount);
+        Equal(2L, store.Snapshot!.Generation);
+        Equal("boot-1", store.Snapshot.ActiveRebootMarker!.ExpectedPreviousBootId);
+        Equal(Now.AddMinutes(15), store.Snapshot.ActiveRebootMarker.ExpiresAtUtc);
+        Equal("Windows patching", store.Snapshot.ActiveRebootMarker.Reason);
+    }
+
+    private static void PlanRebootRejectsMissingBaseline()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: false));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/plan-reboot 15")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.IsError);
+        Equal(0, store.SaveCount);
+        Equal(1L, store.Snapshot!.Generation);
+    }
+
+    private static void StaleMessageIsRejected()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/plan-reboot 15", Now.AddMinutes(-3))).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.IsError);
+        Contains("устарело", response.ReplyText);
+        Equal(0, store.SaveCount);
+    }
+
+    private static void DiagnosticsAreHtmlEncoded()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store, new FixedStatusProvider(CreateStatusSnapshot("<bad>&")));
+        var response = router.HandleAsync(Command(100, "/status")).AsTask().GetAwaiter().GetResult();
+
+        Contains("&lt;bad&gt;&amp;", response.ReplyText);
+        Equal(false, response.ReplyText.Contains("<bad>&", StringComparison.Ordinal));
+    }
+
+    private static void CancelWithoutMarkerIsNoOp()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/cancel-reboot")).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, response.IsError);
+        Contains("отсутствует", response.ReplyText);
+        Equal(0, store.SaveCount);
+        Equal(1L, store.Snapshot!.Generation);
+    }
+
+    private static void GenerationConflictIsRetried()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true)) { ConflictOnce = true };
+        var coordinator = new RebootMarkerCoordinator(store, 120, new FixedTimeProvider(Now));
+        var result = coordinator.ScheduleAsync(5, "test", CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, result.Succeeded);
+        Equal(1, store.SaveCount);
+        Equal(2L, store.Snapshot!.Generation);
+    }
+
+    private static void RateLimitIgnoresRapidRepeat()
+    {
+        var router = CreateRouter(new MemoryStore(CreateState(withBaseline: true)));
+        var first = router.HandleAsync(Command(100, "/help")).AsTask().GetAwaiter().GetResult();
+        var second = router.HandleAsync(Command(100, "/help")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, first.ShouldReply);
+        Equal(false, second.ShouldReply);
+    }
+
+    private static BotCommandRouter CreateRouter(
+        MemoryStore store,
+        IRuntimeStatusProvider? provider = null) =>
+        new(
+            new BotCommandOptions(100, new HashSet<long>(), 3, 60, 120, true, false),
+            provider ?? new FixedStatusProvider(CreateStatusSnapshot("diagnostic")),
+            new RebootMarkerCoordinator(store, 120, new FixedTimeProvider(Now)),
+            store,
+            Now.AddMinutes(-1),
+            new FixedTimeProvider(Now));
+
+    private static IncomingBotCommand Command(long chatId, string text, DateTimeOffset? sentAt = null) =>
+        new(chatId, 42, text, sentAt ?? Now);
+
+    private static RecoveryStateSnapshot CreateState(bool withBaseline)
+    {
+        var baseline = withBaseline
+            ? new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1)
+            : null;
+        return new RecoveryStateSnapshot(
+            RecoveryStateSnapshot.CurrentSchemaVersion,
+            1,
+            Now,
+            new Dictionary<string, RecoveryIncidentState>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, RecoveryActionIntent>(StringComparer.OrdinalIgnoreCase),
+            baseline);
+    }
+
+    private static RuntimeStatusSnapshot CreateStatusSnapshot(string diagnostic) =>
+        new(
+            7,
+            Now,
+            Now.AddMinutes(-2),
+            new ServerLoadSnapshot(12.5, 0.4, Now),
+            new RuntimeGateStatus(true, RestartKind.OrchestratorRestartOnly, "gate ready", Array.Empty<string>()),
+            true,
+            false,
+            new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1),
+            null,
+            [
+                new ComponentRuntimeStatusItem(
+                    "gitea",
+                    ManagementPolicy.ObserveOnly,
+                    ServiceStatus.Running,
+                    ReadinessStatus.Ready,
+                    ScheduledComponentStatus.Healthy,
+                    null,
+                    0,
+                    3,
+                    diagnostic)
+            ]);
+
+    private static void Contains(string expected, string actual)
+    {
+        if (!actual.Contains(expected, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected text '{expected}' was not found.");
+    }
+
+    private static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"Expected '{expected}', got '{actual}'.");
+    }
+
+    private sealed class FixedStatusProvider(RuntimeStatusSnapshot snapshot) : IRuntimeStatusProvider
+    {
+        public RuntimeStatusSnapshot? GetCurrentSnapshot() => snapshot;
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class MemoryStore(RecoveryStateSnapshot? snapshot) : IRecoveryStateStore
+    {
+        public RecoveryStateSnapshot? Snapshot { get; private set; } = snapshot;
+        public int SaveCount { get; private set; }
+        public bool ConflictOnce { get; set; }
+
+        public ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Snapshot);
+
+        public ValueTask SaveAsync(
+            RecoveryStateSnapshot next,
+            long expectedGeneration,
+            CancellationToken cancellationToken)
+        {
+            if (ConflictOnce)
+            {
+                ConflictOnce = false;
+                throw new RecoveryStateConcurrencyException(expectedGeneration, expectedGeneration + 1);
+            }
+
+            var actual = Snapshot?.Generation ?? 0;
+            if (actual != expectedGeneration)
+                throw new RecoveryStateConcurrencyException(expectedGeneration, actual);
+            if (next.Generation != expectedGeneration + 1)
+                throw new InvalidOperationException("Next generation must be exactly expected generation + 1.");
+
+            Snapshot = next;
+            SaveCount++;
+            return ValueTask.CompletedTask;
+        }
+    }
+}

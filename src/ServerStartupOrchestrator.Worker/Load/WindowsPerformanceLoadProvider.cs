@@ -97,6 +97,10 @@ public sealed class WindowsPerformanceLoadProvider : IServerLoadProvider, IDispo
         }
     }
 
+    /// <summary>Returns the latest already sampled value without touching performance counters.</summary>
+    public ServerLoadSnapshot? GetLatestSnapshot() =>
+        _samples.ToArray().LastOrDefault();
+
     public void Dispose()
     {
         if (_disposed) return;

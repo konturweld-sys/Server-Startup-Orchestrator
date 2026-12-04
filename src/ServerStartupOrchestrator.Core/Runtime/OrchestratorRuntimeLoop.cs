@@ -19,7 +19,9 @@ public sealed class OrchestratorRuntimeLoop(
     DagLaunchScheduler launchScheduler,
     DiagnosticNotificationDispatcher notifications,
     IOrchestratorClock? clock = null,
-    int maximumConcurrentObservations = 8)
+    int maximumConcurrentObservations = 8,
+    RuntimeStatusSnapshotProvider? statusPublisher = null,
+    Func<ServerLoadSnapshot?>? latestLoadSnapshot = null)
 {
     private readonly OrchestratorConfiguration _configuration =
         configuration ?? throw new ArgumentNullException(nameof(configuration));
@@ -39,10 +41,14 @@ public sealed class OrchestratorRuntimeLoop(
     private readonly int _maximumConcurrentObservations = maximumConcurrentObservations >= 1
         ? maximumConcurrentObservations
         : throw new ArgumentOutOfRangeException(nameof(maximumConcurrentObservations));
+    private readonly RuntimeStatusSnapshotProvider? _statusPublisher = statusPublisher;
+    private readonly Func<ServerLoadSnapshot?>? _latestLoadSnapshot = latestLoadSnapshot;
+    private long _tickNumber;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var startedAtUtc = _clock.UtcNow.ToUniversalTime();
         var stabilization = TimeSpan.FromSeconds(_configuration.General.InitialStabilizationSeconds);
         if (stabilization > TimeSpan.Zero)
             await _clock.DelayAsync(stabilization, cancellationToken).ConfigureAwait(false);
@@ -70,6 +76,7 @@ public sealed class OrchestratorRuntimeLoop(
         {
             var cycleStarted = _clock.GetTimestamp();
             RecoveryStateSnapshot? snapshot = null;
+            SchedulingCycleResult? schedulingResult = null;
             IReadOnlyDictionary<string, ComponentObservedFact> observations =
                 new Dictionary<string, ComponentObservedFact>(StringComparer.OrdinalIgnoreCase);
 
@@ -108,6 +115,8 @@ public sealed class OrchestratorRuntimeLoop(
                     cancellationToken).ConfigureAwait(false);
                 var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
+                snapshot = committedAfterSchedule;
+                schedulingResult = result;
                 PublishSchedulingEvents(result, committedAfterSchedule);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -129,6 +138,10 @@ public sealed class OrchestratorRuntimeLoop(
                 _notifications.TryEnqueue(failure.Event);
             }
 
+            if (_statusPublisher is not null)
+                _statusPublisher.Publish(CreateRuntimeStatusSnapshot(
+                    startedAtUtc, gate, observations, snapshot, schedulingResult));
+
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
             var elapsed = _clock.GetElapsedTime(cycleStarted);
             TimeSpan remaining;
@@ -147,6 +160,71 @@ public sealed class OrchestratorRuntimeLoop(
             if (remaining > TimeSpan.Zero)
                 await _clock.DelayAsync(remaining, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private RuntimeStatusSnapshot CreateRuntimeStatusSnapshot(
+        DateTimeOffset startedAtUtc,
+        StartupGateState gate,
+        IReadOnlyDictionary<string, ComponentObservedFact> observations,
+        RecoveryStateSnapshot? recoveryState,
+        SchedulingCycleResult? schedulingResult)
+    {
+        ServerLoadSnapshot load;
+        try
+        {
+            load = _latestLoadSnapshot?.Invoke() ??
+                new ServerLoadSnapshot(null, null, _clock.UtcNow.ToUniversalTime());
+        }
+        catch
+        {
+            load = new ServerLoadSnapshot(null, null, _clock.UtcNow.ToUniversalTime());
+        }
+
+        var effectiveGate = GetExecutionGate(gate);
+        var components = _configuration.Components.Select(component =>
+        {
+            observations.TryGetValue(component.Id, out var fact);
+            ScheduledComponentResult? scheduled = null;
+            if (schedulingResult is not null)
+                schedulingResult.Components.TryGetValue(component.Id, out scheduled);
+            RecoveryIncidentState? incident = null;
+            if (recoveryState is not null)
+                recoveryState.Incidents.TryGetValue(component.Id, out incident);
+
+            var state = scheduled?.Status ??
+                (fact?.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Ready
+                    ? ScheduledComponentStatus.Healthy
+                    : ScheduledComponentStatus.Unknown);
+            var diagnostic = scheduled?.Reason ?? fact?.Diagnostic ??
+                (component.Enabled ? "No completed orchestration result is available." : "Component is disabled.");
+
+            return new ComponentRuntimeStatusItem(
+                component.Id,
+                component.ActionPolicy,
+                fact?.ServiceStatus ?? ServiceStatus.Unknown,
+                fact?.Readiness ?? ReadinessStatus.Unknown,
+                state,
+                incident is { IsOpen: true } ? incident.IncidentId : null,
+                incident?.AttemptsIssued ?? 0,
+                _configuration.General.MaxStartAttempts,
+                diagnostic);
+        }).ToArray();
+
+        return new RuntimeStatusSnapshot(
+            Interlocked.Increment(ref _tickNumber),
+            _clock.UtcNow.ToUniversalTime(),
+            startedAtUtc,
+            load,
+            new RuntimeGateStatus(
+                effectiveGate.CanExecuteScmCommands,
+                effectiveGate.RestartKind,
+                effectiveGate.SummaryReason,
+                effectiveGate.UnresolvedComponentIds.ToArray()),
+            _configuration.General.DryRun,
+            _configuration.General.ActionsEnabled,
+            recoveryState?.BootBaseline,
+            recoveryState?.ActiveRebootMarker,
+            components);
     }
 
     private async Task<IReadOnlyDictionary<string, ComponentObservedFact>> ObserveAllAsync(

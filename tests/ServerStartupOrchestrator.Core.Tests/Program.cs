@@ -130,7 +130,16 @@ var tests = new (string Name, Action Run)[]
     ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[3].Run),
     ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[4].Run),
     ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[5].Run),
-    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run)
+    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run),
+    ("Unauthorized chat is silently ignored", BotCommandRouterTests.All[0].Run),
+    ("Status reads the published snapshot without probing", BotCommandRouterTests.All[1].Run),
+    ("Plan reboot commits marker with next generation", BotCommandRouterTests.All[2].Run),
+    ("Plan reboot rejects missing boot baseline", BotCommandRouterTests.All[3].Run),
+    ("Stale message is rejected before state mutation", BotCommandRouterTests.All[4].Run),
+    ("Status diagnostics are HTML encoded", BotCommandRouterTests.All[5].Run),
+    ("Cancel without marker does not write or increment generation", BotCommandRouterTests.All[6].Run),
+    ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[7].Run),
+    ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[8].Run)
 };
 
 var failures = new List<string>();

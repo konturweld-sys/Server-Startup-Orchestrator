@@ -35,10 +35,18 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!File.Exists(_stateFilePath))
+        try
+        {
+            return await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (FileNotFoundException)
+        {
             return null;
-
-        return await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     public async ValueTask<StateLoadResult> LoadStateAsync(CancellationToken cancellationToken)
@@ -143,9 +151,6 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
 
     private async ValueTask<RecoveryStateSnapshot?> ReadSnapshotAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(_stateFilePath))
-            return null;
-
         try
         {
             await using var input = new FileStream(

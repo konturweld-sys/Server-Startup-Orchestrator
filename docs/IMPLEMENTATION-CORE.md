@@ -1,11 +1,11 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4 Core is implemented and CI-verified: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions run 47321051041 passed all 125 Core checks with 0 warnings and 0 errors. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
+**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stage 5.1 has created `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`, registered as a Windows Service host, with a Core project reference and CI smoke-test mode. Windows CI run 47327163146 passed the Worker build (0 warnings/0 errors) and host smoke test. Windows adapters and runtime composition are not implemented yet.
 
 ## 1. Project boundaries
 
 - `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, all/selected maintenance gating, dry-run/action gating, and notification queue/deduplication.
-- The future Windows Worker project will target `net10.0-windows` and own Windows Service Control Manager, Windows performance counters, DPAPI, and Windows Event Log adapters.
+- `src/ServerStartupOrchestrator.Worker` targets `net10.0-windows`; it owns Windows Service Control Manager, Windows performance counters, DPAPI, Windows Event Log, Windows Service lifetime, and host composition. The current project is only the host skeleton; adapters are subsequent Stage 5 work.
 - Probe implementations remain read-only. Service-control operations belong to a separate action interface and are gated by configuration, maintenance, dependency state, load gate, and explicit authorization.
 - Do not add machine-specific service names, ports, process names, connection strings, or dependencies to the Core assembly.
 

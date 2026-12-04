@@ -989,7 +989,9 @@ static void HealthyObservationClosesPendingIncident()
     Equal(RecoveryReconciliationDecision.CloseIncidentHealthy, decision);
     var closed = RecoveryStateTransition.CloseAfterHealthy(
         issued, "gitea", Now().AddSeconds(2));
-    Equal(RecoveryIncidentState.Closed, closed.Incidents["gitea"]);
+    Equal(false, closed.Incidents["gitea"].IsOpen);
+    Equal(actionId, closed.Incidents["gitea"].LastReconciledActionId);
+    Equal(RecoveryActionResolution.ConfirmedExecuted, closed.Incidents["gitea"].LastActionResolution);
     Equal(0, closed.PendingActions.Count);
 }
 

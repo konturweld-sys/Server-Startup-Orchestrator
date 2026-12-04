@@ -74,9 +74,6 @@
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
 - [x] Implement `StartupReconciliationPipeline` with read-only component fact observer contract and durable Prepared/Issued intent reconciliation.
 - [x] Require read-after-write verification before opening the SCM gate; propagate unresolved gates to required dependents.
-- [ ] Implement the Windows read-only component fact observer.
-- [ ] Provision Windows service identity/ACLs and integrate the post-gate scheduler with SCM reconciliation.
-- [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
 - [x] Keep independent DAG branches eligible when another branch is Critical or dependency-blocked.
 - [x] Continue independent monitoring after a critical failure.
 - [x] Implement the unified `OrchestratorRuntimeLoop` with one-time boot initialization, bounded observation concurrency, per-component readiness timeout, fixed-rate cadence, unresolved retry reconciliation, dry-run/action gating, and graceful cancellation.
@@ -90,6 +87,9 @@
 - [ ] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`.
 - [ ] Implement reliable Windows boot identity/time provider.
 - [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.
+- [ ] Implement the Windows read-only component fact observer and readiness aggregation adapter.
+- [ ] Implement the Windows durable recovery-state store adapter with restrictive directory/file ACLs.
+- [ ] Provision the least-privilege service identity and integrate the post-gate scheduler with SCM.
 - [ ] Implement read-only Processor Information and PhysicalDisk load sampler with Unknown fallback.
 - [ ] Implement bounded SQL, process, TCP, and HTTP readiness probes.
 - [ ] Implement Telegram sink and background notification dispatcher host.

@@ -77,6 +77,7 @@ public sealed class OrchestratorRuntimeLoop(
         {
             var cycleStarted = _clock.GetTimestamp();
             RecoveryStateSnapshot? snapshot = null;
+            SchedulingCycleResult? schedulingResult = null;
             IReadOnlyDictionary<string, ComponentObservedFact> observations =
                 new Dictionary<string, ComponentObservedFact>(StringComparer.OrdinalIgnoreCase);
 
@@ -108,7 +109,7 @@ public sealed class OrchestratorRuntimeLoop(
                         ?? throw new RecoveryStateCorruptException("Recovery state disappeared after outstanding reconciliation.");
                 }
 
-                var result = await _scheduler.ScheduleAsync(
+                schedulingResult = await _scheduler.ScheduleAsync(
                     new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
                         snapshot, _clock.UtcNow.ToUniversalTime(),
                         _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds()),
@@ -116,7 +117,7 @@ public sealed class OrchestratorRuntimeLoop(
                 var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
                 snapshot = committedAfterSchedule;
-                PublishSchedulingEvents(result, committedAfterSchedule);
+                PublishSchedulingEvents(schedulingResult, committedAfterSchedule);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -137,7 +138,7 @@ public sealed class OrchestratorRuntimeLoop(
                 _notifications.TryEnqueue(failure.Event);
             }
 
-            await PublishRuntimeStatusAsync(snapshot, observations, gate, cancellationToken).ConfigureAwait(false);
+            await PublishRuntimeStatusAsync(snapshot, observations, gate, schedulingResult, cancellationToken).ConfigureAwait(false);
 
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
             var elapsed = _clock.GetElapsedTime(cycleStarted);
@@ -163,6 +164,7 @@ public sealed class OrchestratorRuntimeLoop(
         RecoveryStateSnapshot? state,
         IReadOnlyDictionary<string, ComponentObservedFact> observations,
         StartupGateState gate,
+        SchedulingCycleResult? schedulingResult,
         CancellationToken cancellationToken)
     {
         if (_statusPublisher is null)
@@ -196,17 +198,32 @@ public sealed class OrchestratorRuntimeLoop(
                 state.Incidents.TryGetValue(component.Id, out incident);
             var service = fact?.ServiceStatus ?? ServiceStatus.Unknown;
             var readiness = fact?.Readiness ?? ReadinessStatus.Unknown;
-            var orchestration = incident?.IsCritical == true
-                ? OrchestrationState.Critical
-                : service == ServiceStatus.Running && readiness == ReadinessStatus.Ready
-                    ? OrchestrationState.Healthy
-                    : readiness == ReadinessStatus.NotReady
-                        ? OrchestrationState.Degraded
-                        : readiness == ReadinessStatus.Unknown
-                            ? OrchestrationState.ReadinessUnknown
-                            : service == ServiceStatus.Stopped
-                                ? OrchestrationState.Pending
-                                : OrchestrationState.Degraded;
+            ScheduledComponentResult? scheduled = null;
+            schedulingResult?.Components.TryGetValue(component.Id, out scheduled);
+            var orchestration = scheduled?.Status switch
+            {
+                ScheduledComponentStatus.Healthy => OrchestrationState.Healthy,
+                ScheduledComponentStatus.ObserveOnly or ScheduledComponentStatus.Pending => OrchestrationState.Pending,
+                ScheduledComponentStatus.AwaitingReadiness => OrchestrationState.ProbingReadiness,
+                ScheduledComponentStatus.BlockedByDependency => OrchestrationState.BlockedByDependency,
+                ScheduledComponentStatus.Critical => OrchestrationState.Critical,
+                ScheduledComponentStatus.WaitingForRetry => OrchestrationState.RecoveryPending,
+                ScheduledComponentStatus.DeferredByLoad => OrchestrationState.DeferredByLoad,
+                ScheduledComponentStatus.StartIssued => OrchestrationState.StartingService,
+                ScheduledComponentStatus.Unknown => OrchestrationState.ReadinessUnknown,
+                ScheduledComponentStatus.MaintenancePaused => OrchestrationState.MaintenancePaused,
+                _ => incident?.IsCritical == true
+                    ? OrchestrationState.Critical
+                    : service == ServiceStatus.Running && readiness == ReadinessStatus.Ready
+                        ? OrchestrationState.Healthy
+                        : readiness == ReadinessStatus.NotReady
+                            ? OrchestrationState.Degraded
+                            : readiness == ReadinessStatus.Unknown
+                                ? OrchestrationState.ReadinessUnknown
+                                : service == ServiceStatus.Stopped
+                                    ? OrchestrationState.Pending
+                                    : OrchestrationState.Degraded
+            };
 
             components.Add(new ComponentRuntimeStatusItem(
                 component.Id,
@@ -217,7 +234,8 @@ public sealed class OrchestratorRuntimeLoop(
                 incident?.IsOpen == true ? incident.IncidentId : null,
                 incident?.AttemptsIssued ?? 0,
                 _configuration.General.MaxStartAttempts,
-                fact?.Diagnostic ?? (fact is null ? "No observation is available for this tick." : string.Empty)));
+                scheduled?.Reason ?? fact?.Diagnostic ??
+                    (fact is null ? "No observation is available for this tick." : string.Empty)));
         }
 
         var effectiveGate = GetExecutionGate(gate);

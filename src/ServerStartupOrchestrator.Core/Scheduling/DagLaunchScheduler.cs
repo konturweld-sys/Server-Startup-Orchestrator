@@ -25,8 +25,24 @@ public sealed class DagLaunchScheduler(
         attemptPolicy ?? throw new ArgumentNullException(nameof(attemptPolicy));
     private readonly LoadStabilityPolicy _loadPolicy =
         loadPolicy ?? throw new ArgumentNullException(nameof(loadPolicy));
+    private readonly SemaphoreSlim _cycleLock = new(1, 1);
 
     public async Task<SchedulingCycleResult> ScheduleAsync(
+        SchedulingCycleContext context,
+        CancellationToken cancellationToken)
+    {
+        await _cycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ScheduleCoreAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _cycleLock.Release();
+        }
+    }
+
+    private async Task<SchedulingCycleResult> ScheduleCoreAsync(
         SchedulingCycleContext context,
         CancellationToken cancellationToken)
     {

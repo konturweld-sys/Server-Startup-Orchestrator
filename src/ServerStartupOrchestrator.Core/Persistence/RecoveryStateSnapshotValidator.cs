@@ -39,6 +39,10 @@ public static class RecoveryStateSnapshotValidator
 
             if (incident.AttemptsIssued < 0)
                 errors.Add($"Recovery-state incident '{componentId}' has a negative attempt count.");
+            if ((incident.LastReconciledActionId is null) != (incident.LastActionResolution is null) ||
+                incident.LastReconciledActionId == Guid.Empty ||
+                incident.LastActionResolution is { } resolution && !Enum.IsDefined(resolution))
+                errors.Add($"Recovery-state incident '{componentId}' has an invalid last reconciliation outcome.");
 
             if ((incident.AttemptsIssued == 0) != (incident.LastAttemptUtc is null))
                 errors.Add($"Recovery-state incident '{componentId}' has an inconsistent last-attempt timestamp.");
@@ -194,7 +198,7 @@ public static class RecoveryStateSnapshotValidator
         {
             if (incident?.AttemptInProgress == true &&
                 (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
-                 intent is null || intent.Phase != RecoveryActionPhase.Issued))
+                 intent is null || intent.Phase is not (RecoveryActionPhase.Issued or RecoveryActionPhase.ConfirmedRunningAwaitingReadiness)))
             {
                 errors.Add($"In-progress incident '{componentId}' has no matching Issued action intent.");
             }

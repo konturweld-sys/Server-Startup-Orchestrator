@@ -251,6 +251,23 @@ public sealed class DagLaunchScheduler(
                 continue;
             }
 
+            if (gate.UnresolvedComponentIds.Contains(id))
+            {
+                results[id] = Result(id, ScheduledComponentStatus.Unknown, "Component remains unresolved by startup reconciliation.");
+                continue;
+            }
+
+            var parent = components[id].RequiredDependencies.FirstOrDefault(parentId =>
+                !results.TryGetValue(parentId, out var parentResult) ||
+                parentResult.Status != ScheduledComponentStatus.Healthy);
+
+            if (parent is not null)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
+                    $"Required dependency '{parent}' is not Running and Ready.", parent);
+                continue;
+            }
+
             if (fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Ready)
             {
                 results[id] = Result(id, ScheduledComponentStatus.Healthy, "Service is Running and readiness is Ready.");
@@ -268,24 +285,6 @@ public sealed class DagLaunchScheduler(
             {
                 results[id] = Result(id, ScheduledComponentStatus.ObserveOnly,
                     "ActionPolicy is ObserveOnly; component remains observation-only.");
-                continue;
-            }
-
-            if (gate.UnresolvedComponentIds.Contains(id))
-            {
-                results[id] = Result(id, ScheduledComponentStatus.Unknown,
-                    "Component remains unresolved by startup reconciliation.");
-                continue;
-            }
-
-            var parent = components[id].RequiredDependencies.FirstOrDefault(parentId =>
-                !results.TryGetValue(parentId, out var parentResult) ||
-                parentResult.Status != ScheduledComponentStatus.Healthy);
-
-            if (parent is not null)
-            {
-                results[id] = Result(id, ScheduledComponentStatus.BlockedByDependency,
-                    $"Required dependency '{parent}' is not Running and Ready.", parent);
                 continue;
             }
 

@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** The schema-v2 persistence, boot reconciliation, startup intent pipeline, and first platform-neutral `DagLaunchScheduler` implementation are committed. Seven scheduler acceptance scenarios are registered; CI verification for the scheduler increment is pending. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** The schema-v2 persistence, boot reconciliation, startup intent pipeline, and first platform-neutral `DagLaunchScheduler` implementation are committed. Seven scheduler acceptance scenarios are registered; GitHub Actions build and all 117 Core checks pass on .NET SDK 10.0.404. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

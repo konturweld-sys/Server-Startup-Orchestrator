@@ -2,7 +2,7 @@ name: Core CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, stage-5.5-telegram-commands]
   pull_request:
     branches: [main]
   workflow_dispatch:

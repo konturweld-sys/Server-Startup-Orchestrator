@@ -1,0 +1,96 @@
+# Recovery State Persistence and Restart Reconciliation
+
+**Status:** Core persistence contract implemented; Windows durable file-store adapter remains pending. No production state file is created or modified by this stage.
+
+## 1. Goals
+
+Recovery accounting must survive controller process and host restarts. A restart must never silently reset attempt counts, duplicate an ambiguous service-start request, or convert corrupt state into permission to act.
+
+The Core project defines:
+- a versioned immutable `RecoveryStateSnapshot`;
+- per-component `RecoveryIncidentState`;
+- durable `RecoveryActionIntent` records;
+- snapshot invariants and validation;
+- pure state transitions;
+- a compare-and-swap `IRecoveryStateStore` contract;
+- deterministic restart reconciliation decisions.
+
+The Core does not perform file I/O, Windows service control, or deployment.
+
+## 2. Snapshot envelope
+
+The snapshot contains:
+- `SchemaVersion` — currently 1; unknown versions fail closed;
+- `Generation` — monotonically increasing commit number;
+- `SavedAtUtc` — UTC timestamp of the last committed transition;
+- `Incidents` — case-insensitive component ID to incident state;
+- `PendingActions` — case-insensitive component ID to one pending action intent.
+
+A non-empty snapshot must have a positive generation. Timestamps must be UTC and cannot move backwards. An in-progress incident must have exactly one matching `Issued` action intent. A `Prepared` intent must not have a counted attempt in progress. An `Issued` intent must have one.
+
+## 3. Start action transaction protocol
+
+The host must use this order:
+
+1. Re-read SCM and all action eligibility gates.
+2. Create a unique action ID and persist a `Prepared` intent. This is not yet a counted attempt.
+3. Only after that save succeeds, call the SCM start adapter once.
+4. If SCM confirms that the start request was accepted, transition the intent to `Issued`, increment the attempt count exactly once, and persist the new snapshot.
+5. Continue bounded SCM/readiness observations.
+6. On a bounded unsuccessful outcome, complete the attempt and remove the pending intent in one snapshot transition. If the configured attempt limit is reached, the incident becomes Critical.
+7. On fresh Healthy plus ready dependencies, close the incident and clear any pending intent.
+
+The host must persist every transition before crossing the next side-effect boundary. A failed or conflicting state save suppresses the SCM action.
+
+## 4. Restart reconciliation
+
+A controller restart must load and validate the snapshot before any action is eligible. It then re-observes SCM and application readiness; it never blindly replays a persisted command.
+
+| Persisted intent | Fresh observation | Decision |
+|---|---|---|
+| Prepared | Running + Ready + dependencies Ready | Close incident as Healthy; clear intent |
+| Prepared | Running or StartPending, not yet Healthy, deadline not expired | Continue observation; do not issue another start |
+| Prepared | Stopped, Unknown service state, or readiness deadline expired without Healthy | ManualReviewRequired; keep intent and suppress automatic action |
+| Issued | Running or StartPending, readiness deadline not expired | Continue readiness monitoring |
+| Issued | Running + Ready + dependencies Ready | Close incident as Healthy; clear intent |
+| Issued | Stopped, or readiness deadline expired | Complete the counted attempt as unsuccessful; clear intent; Critical if limit exhausted |
+| Issued | Unknown/unsupported SCM state | ManualReviewRequired; do not issue another action |
+
+A crash after the SCM accepted a request but before the `Issued` snapshot was committed leaves a `Prepared` intent. That outcome is inherently ambiguous. If the service is stopped after restart, the controller must not guess whether the command was accepted and must not retry automatically. It records/reports a manual-review condition. This deliberately favors preventing duplicate actions over automatic recovery from an ambiguous crash window.
+
+## 5. Atomic store contract
+
+`IRecoveryStateStore.SaveAsync` uses expected-generation compare-and-swap:
+- the caller supplies the generation it previously loaded;
+- the store rejects a stale generation with `RecoveryStateConcurrencyException`;
+- the new snapshot must have the next generation;
+- the store validates the complete snapshot before writing;
+- the commit must be atomic and durable before returning success.
+
+The Windows file adapter should write a temporary file in the same directory, flush file contents to stable storage, atomically replace the prior snapshot, and ensure the directory/file ACLs are restricted to the Orchestrator service identity and administrators. A crash must leave either the previous complete snapshot or the new complete snapshot, never a partially written document.
+
+A corrupt, truncated, unsupported-version, or invariant-violating snapshot disables automated actions. Do not silently reset to an empty snapshot. Read-only observations and explicit operator-guided state repair may continue.
+
+## 6. Security and retention
+
+The recovery snapshot contains service/component IDs, timestamps, attempt counts, and action metadata only. It must not contain Telegram tokens, passwords, connection strings, or decrypted DPAPI data.
+
+Keep at least one recoverable prior valid snapshot or an equivalent atomic replacement guarantee. Retention and backup behavior will be implemented in the Windows host after its service identity and ACL design are approved.
+
+## 7. Implementation boundary
+
+Implemented in Core:
+- immutable snapshot and intent models;
+- invariant validation;
+- preparation, issue-confirmation, completion, and Healthy-close transitions;
+- restart reconciliation decisions;
+- store interface and generation-conflict contract.
+
+Still pending:
+- Windows durable file-store implementation;
+- serialization format and schema migration policy;
+- file locking/atomic replacement and ACL enforcement;
+- integration of store transitions with the future SCM adapter;
+- operational tests for process termination at every transaction boundary.
+
+No service is started or modified by these Core contracts.

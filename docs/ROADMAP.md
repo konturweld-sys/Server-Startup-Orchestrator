@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and 86 dependency-free automated checks are committed. All 86 checks passed in GitHub Actions with .NET SDK 10.0.404, including the seven coordinator resilience checks. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, durable recovery-state coordinator, and OS boot-state reconciliation are committed. Latest CI verification is pending. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -70,7 +70,7 @@
 - [x] Add coordinator tests for Prepared-before-SCM ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration.
 - [x] Specify fail-closed policy distinguishing controller restarts, planned OS restarts, and unexpected OS restarts.
 - [x] Implement pure `RestartClassifier`, boot-session models, planned-reboot marker validation, and deterministic unit tests.
-- [ ] Persist boot baseline and one-time planned-restart marker atomically with recovery state; implement `BootReconciliationCoordinator` and ordering tests.
+- [x] Persist boot baseline and one-time planned-restart marker atomically with recovery state; implement `BootReconciliationCoordinator` and ordering/gate tests.
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
 - [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.

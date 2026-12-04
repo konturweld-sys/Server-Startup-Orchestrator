@@ -10,7 +10,8 @@ public sealed record SchedulingCycleContext(
     IReadOnlyDictionary<string, ComponentObservedFact> Observations,
     RecoveryStateSnapshot RecoveryState,
     DateTimeOffset NowUtc,
-    int DefaultServiceStartTimeoutSeconds = 120);
+    int DefaultServiceStartTimeoutSeconds = 120,
+    IReadOnlySet<string>? MaintenanceComponentIds = null);
 
 public enum ScheduledComponentStatus
 {
@@ -23,7 +24,8 @@ public enum ScheduledComponentStatus
     WaitingForRetry = 6,
     DeferredByLoad = 7,
     StartIssued = 8,
-    Unknown = 9
+    Unknown = 9,
+    MaintenancePaused = 10
 }
 
 public sealed record ScheduledComponentResult(

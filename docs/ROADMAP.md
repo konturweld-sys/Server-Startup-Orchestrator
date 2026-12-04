@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 0 — repository, approved specification, state machine, and development/deployment boundary recorded.
+**Current stage:** 0 — repository, functional specification, state machine, INI contract, component registry, and development/deployment boundary recorded.
 
 ## Stage 0 — Repository and design baseline
 
@@ -8,6 +8,9 @@
 - [x] Record approved operating principles.
 - [x] Record known server facts and outstanding verification items.
 - [x] Define component state model and recovery-attempt semantics.
+- [x] Define strict INI configuration contract and fail-closed validation requirements.
+- [x] Create a sample INI with dry-run enabled and all service-control actions disabled.
+- [x] Inventory monitored components, known probes, and evidence-backed dependency edges.
 - [x] Separate development workstation requirements from production runtime/deployment requirements.
 - [ ] Verify the development workstation's Visual Studio version and .NET 10 SDK.
 - [ ] Select and record the exact .NET SDK patch version; then pin it in `global.json`.
@@ -18,12 +21,13 @@
 ## Stage 1 — Safe application skeleton
 
 - [ ] Create solution and Windows Service project.
-- [ ] Add INI configuration model and validation.
+- [ ] Implement strict INI parser/model and configuration validation.
+- [ ] Implement component registry loading and dependency-graph validation.
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
 - [ ] Implement the documented component state model.
-- [ ] Add unit tests for configuration, state transitions, and retry accounting.
+- [ ] Add unit tests for configuration, component registry, dependency validation, state transitions, and retry accounting.
 
 **Acceptance:** builds cleanly; tests pass; does not install itself or modify any production service.
 

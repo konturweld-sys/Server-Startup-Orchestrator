@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** specification and detailed control model recorded; implementation not yet started.
+**Stage:** functional specification, component state machine, INI contract, and initial component registry recorded; implementation not yet started.
 
 The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -34,8 +34,11 @@ The project repository is the authoritative place for all source code, specifica
 - `docs/SPECIFICATION.md` — approved functional specification and known constraints
 - `docs/ARCHITECTURE.md` — proposed internal architecture and component boundaries
 - `docs/STATE-MACHINE.md` — component states, transitions, and recovery accounting
+- `docs/INI-CONFIGURATION.md` — INI schema, validation rules, and safety gates
+- `docs/COMPONENT-REGISTRY.md` — monitored components, probes, dependency evidence, and action policies
 - `docs/BUILD-AND-DEPLOYMENT.md` — separation of development workstation and production host
 - `docs/ROADMAP.md` — implementation stages and acceptance gates
+- `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled
 
 ## Safety boundary
 

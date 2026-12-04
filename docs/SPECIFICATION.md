@@ -15,6 +15,7 @@ Provide ordered startup, continuous readiness monitoring, and bounded recovery f
 - A running but not-ready component is rechecked before recovery is considered.
 - A component failure must not trigger a blanket restart of unrelated components.
 - After three unsuccessful recovery attempts, record a critical failure and continue monitoring independent components.
+- Readiness is determined by the uniform probe contract in `docs/PROBE-CONTRACTS.md`, not by SCM state alone.
 
 ## 3. Recovery policy
 
@@ -33,7 +34,7 @@ Approved baseline values:
 | Delay between attempts | 30 seconds |
 | Cooldown after exhausted attempts | 300 seconds |
 
-The implementation must distinguish Windows service start timeout from application-readiness timeout. The 120-second value is a starting default, not a guarantee that every application will be ready within that period.
+The implementation must distinguish Windows service start timeout from application-readiness timeout. The 120-second value is a starting default, not a guarantee that every application will be ready within that period. Each individual probe has its own hard timeout, which is distinct from both orchestration timers.
 
 When recovery attempts are exhausted:
 1. classify the component as critically unavailable;
@@ -116,7 +117,9 @@ A maintenance/pause mode must be available so that intentional administrator mai
 | SOLIDWORKS Manage Email Server | `EmailServerService` and process | Dependencies and application probe to confirm |
 | Gitea | HTTP `/api/healthz` returns 200; TCP 3000 | `MSSQLSERVER` at `127.0.0.1:1433` |
 
-The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`.
+Each probe must return `Ready`, `NotReady`, or `Indeterminate` according to `docs/PROBE-CONTRACTS.md`. A timeout, access denial, missing diagnostic executable, or invalid response is not Ready and must not be silently interpreted as a definitive application failure. Required probes are aggregated; all required probes must be Ready for aggregate readiness to be Ready. Stale results cannot authorize actions.
+
+The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`. The uniform result, timeout, cancellation, freshness, aggregation, and acceptance contracts are maintained in `docs/PROBE-CONTRACTS.md`.
 
 Service state and process existence alone are not sufficient application-readiness checks where a reliable application-level probe is available. Managed processes must not be launched or terminated directly by the controller.
 
@@ -134,7 +137,7 @@ Service state and process existence alone are not sufficient application-readine
 - Recent seven-day Windows event checks found no matching Service Control Manager or application error events for the inspected PDM/Manage services.
 - Existing Gitea SCM recovery policy has three restart actions at 60-second intervals. Preserve it.
 - Existing EmailServerService recovery configuration is unusual (runs `SC START EmailServerService` after 60 seconds). Preserve it and do not overwrite it.
-- ArchiveServerService and ConisioDbServer currently have no configured SCM failure actions. Do not change this without separate approval.
+- ArchiveServerService and ConisioDbServer currently have no configured SCM failure actions. Do not change this without separate authorization.
 
 ## 9. Outstanding design/verification items
 

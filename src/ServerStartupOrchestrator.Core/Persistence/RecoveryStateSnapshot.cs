@@ -52,6 +52,8 @@ public sealed class RecoveryStateSnapshot
 
     public OsBootSessionState? LastBootSession { get; }
 
+    internal bool WasMigratedFromV1 { get; init; }
+
     public static RecoveryStateSnapshot Empty(DateTimeOffset savedAtUtc) =>
         new(
             CurrentSchemaVersion,

@@ -110,6 +110,12 @@ public static class RecoveryAttemptEvaluator
         if (state.AttemptsIssued < 0)
             return false;
 
+        if ((state.AttemptsIssued == 0) != (state.LastAttemptUtc is null))
+            return false;
+
+        if (state.AttemptInProgress && state.AttemptsIssued == 0)
+            return false;
+
         if (!state.IsOpen)
         {
             return state.AttemptsIssued == 0 &&

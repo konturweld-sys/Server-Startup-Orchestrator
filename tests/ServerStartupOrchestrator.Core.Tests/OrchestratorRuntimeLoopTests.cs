@@ -86,7 +86,7 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(1, commands.StartCount);
         Equal(false, store.Snapshot!.Incidents["parent"].IsOpen);
         Equal(RecoveryActionPhase.Issued, store.Snapshot.PendingActions["child"].Phase);
-        Equal(5, observer.CallCount); // Startup parent, full watchdog sample, then retry reconciliation of parent and child.
+        Equal(3, observer.CallCount); // One startup reconciliation observation, then one full watchdog observation of both components.
     }
 
     private static void StorageCorruptionClosesGate()

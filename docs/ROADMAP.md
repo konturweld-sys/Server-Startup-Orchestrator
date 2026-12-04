@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** Stage 4 — Core is complete. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions run 47321051041 passed: 125/125 checks, 0 warnings, 0 errors. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
+**Current stage:** Stage 5.1 — Core is complete and the `ServerStartupOrchestrator.Worker` Windows Service host skeleton is implemented. Core CI run 47321051041 passed 125/125 checks. Windows CI run 47327163146 built the solution's Worker project with 0 warnings/0 errors and passed the Worker host smoke test. Windows-specific adapters, runtime composition, durable outbox, and production validation remain outstanding.
 
 ## Stage 0 — Repository and design baseline
 
@@ -25,7 +25,7 @@
 - [ ] Verify the development workstation's selected .NET 10 SDK and pin its exact patch in global.json.
 - [x] Create the platform-neutral Core class library and initial domain/probe/load-gate contracts.
 - [x] Add the pure load-window evaluator with explicit Unknown/threshold/freshness handling.
-- [ ] Create solution and Windows Worker Service project (Stage 5).
+- [x] Create `ServerStartupOrchestrator.sln` and the `ServerStartupOrchestrator.Worker` host project targeting `net10.0-windows` (Stage 5.1).
 - [x] Implement strict INI syntax parser and typed semantic configuration validation.
 - [x] Implement component registry loading, strict field validation, dependency graph validation, and prerequisite-first ordering.
 - [ ] Add structured logging abstractions.
@@ -84,7 +84,7 @@
 
 ## Stage 5 — Windows Worker Service and infrastructure adapters
 
-- [ ] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`.
+- [x] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows` with Core project reference and Windows Service host registration.
 - [ ] Implement reliable Windows boot identity/time provider.
 - [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.
 - [ ] Implement the Windows read-only component fact observer and readiness aggregation adapter.

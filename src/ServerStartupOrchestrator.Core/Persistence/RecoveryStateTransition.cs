@@ -58,7 +58,7 @@ public static class RecoveryStateTransition
 
         if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
             intent.ActionId != actionId ||
-            intent.Phase != RecoveryActionPhase.Prepared)
+            (intent.Phase != RecoveryActionPhase.Prepared &&\n             !(intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is null)))
         {
             throw new InvalidOperationException("The matching Prepared action intent was not found.");
         }
@@ -92,7 +92,7 @@ public static class RecoveryStateTransition
 
         if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
             intent.ActionId != actionId ||
-            intent.Phase != RecoveryActionPhase.Issued)
+            (intent.Phase != RecoveryActionPhase.Issued &&\n             !(intent.Phase == RecoveryActionPhase.ConfirmedRunningAwaitingReadiness && intent.IssuedAtUtc is not null)))
         {
             throw new InvalidOperationException("The matching Issued action intent was not found.");
         }

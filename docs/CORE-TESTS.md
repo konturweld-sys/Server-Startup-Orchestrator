@@ -21,7 +21,7 @@ Coverage includes:
 - issued-attempt counting, in-progress duplicate suppression, cooldown, Critical after three unsuccessful attempts, incident closure after Healthy, manual recovery closure, and fail-closed handling of inconsistent persisted retry state;
 - INI multi-section parsing, optional BOM, case-insensitive lookup, duplicate section/key rejection, key-before-section rejection, malformed header and empty-key rejection, and value-content preservation;
 - semantic configuration defaults, unknown sections/keys, numeric bounds and invariant decimals, maintenance-scope references, Telegram credential requirements, and fail-closed parse behavior;
-- component registry loading, dependency order and reference checks, component ID and probe-specific field validation, unsupported action policies, strict enum names, malformed list rejection, and explicit endpoint requirements for ApplicationEndpoint components, and semantic validation of the committed 11-component sample INI.
+- component registry loading, dependency order and reference checks, component ID and probe-specific field validation, unsupported action policies, strict enum names, malformed list rejection, and explicit endpoint requirements for ApplicationEndpoint components; semantic validation of the committed 11-component sample INI.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

@@ -301,14 +301,20 @@ public sealed class BotCommandRouter(
 
         snapshot.PendingActions.TryGetValue(entry.Key, out var pending);
         var incident = entry.Value;
-        var text = $"<b>Инцидент {WebUtility.HtmlEncode(entry.Key)}</b>\n" +
-            $"ID: <code>{incident.IncidentId:D}</code>\n" +
-            $"Начало UTC: {incident.StartedAtUtc:O}\n" +
-            $"Generation: {snapshot.Generation}\n" +
-            $"Issued: {incident.AttemptsIssued}\n" +
-            $"Critical: {incident.IsCritical}\n" +
-            $"Действие: {WebUtility.HtmlEncode(pending?.Phase.ToString() ?? "нет")}\n" +
-            $"Последний исход: {WebUtility.HtmlEncode(incident.LastActionResolution?.ToString() ?? "нет")}";
+        var currentComponent = _statusProvider.GetCurrentSnapshot()?.Components.FirstOrDefault(item =>
+            item.ComponentId.Equals(entry.Key, StringComparison.OrdinalIgnoreCase));
+        var diagnostic = string.IsNullOrWhiteSpace(currentComponent?.DiagnosticReason)
+            ? "нет актуальной диагностики"
+            : WebUtility.HtmlEncode(currentComponent.DiagnosticReason);
+        var text = $"<b>Инцидент {WebUtility.HtmlEncode(entry.Key)}</b>\\n" +
+            $"ID: <code>{incident.IncidentId:D}</code>\\n" +
+            $"Начало UTC: {incident.StartedAtUtc:O}\\n" +
+            $"Generation: {snapshot.Generation}\\n" +
+            $"Issued: {incident.AttemptsIssued}\\n" +
+            $"Critical: {incident.IsCritical}\\n" +
+            $"Действие: {WebUtility.HtmlEncode(pending?.Phase.ToString() ?? "нет")}\\n" +
+            $"Последний исход: {WebUtility.HtmlEncode(incident.LastActionResolution?.ToString() ?? "нет")}\\n" +
+            $"Диагностика: {diagnostic}";
         return Reply(text);
     }
 

@@ -1,0 +1,23 @@
+# Core domain and test runner
+
+The Core test project is a dependency-free executable test runner targeting .NET 10. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+
+Run from the repository root:
+
+```powershell
+dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj
+```
+
+The process returns exit code 0 only when every assertion passes; otherwise it returns 1. Each test prints PASS or FAIL and the final totals.
+
+Coverage includes:
+- the exact three-value readiness enum;
+- Healthy/Degraded/ReadinessUnknown projection;
+- dependency blocking;
+- Critical persistence and watchdog-based recovery after external restoration;
+- maintenance precedence;
+- load-window insufficiency, Unknown, high load, stale/future timestamps, non-monotonic timestamps, and successful stable windows.
+
+This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
+
+When the development workstation SDK is verified, this project can be migrated to a standard test framework if desired. The current runner remains executable without package restore dependencies beyond the SDK.

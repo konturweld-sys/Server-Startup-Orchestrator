@@ -69,7 +69,8 @@
 - [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
 - [x] Add coordinator tests for Prepared-before-SCM ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration.
 - [x] Specify fail-closed policy distinguishing controller restarts, planned OS restarts, and unexpected OS restarts.
-- [ ] Implement durable OS boot-time tracking and one-time planned-restart marker in the versioned recovery snapshot.
+- [x] Implement pure `RestartClassifier`, boot-session models, planned-reboot marker validation, and deterministic unit tests.
+- [ ] Persist boot baseline and one-time planned-restart marker atomically with recovery state; implement `BootReconciliationCoordinator` and ordering tests.
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
 - [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.

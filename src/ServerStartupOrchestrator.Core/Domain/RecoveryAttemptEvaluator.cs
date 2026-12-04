@@ -77,7 +77,7 @@ public static class RecoveryAttemptEvaluator
         ArgumentNullException.ThrowIfNull(policy);
         ValidatePolicy(policy);
 
-        if (!IsConsistent(state, policy) || !state.IsOpen || !state.AttemptInProgress)
+        if (!IsConsistent(state, policy, state.LastAttemptUtc ?? DateTimeOffset.MinValue) || !state.IsOpen || !state.AttemptInProgress)
             throw new InvalidOperationException("There is no valid in-progress recovery attempt to complete.");
 
         return outcome switch

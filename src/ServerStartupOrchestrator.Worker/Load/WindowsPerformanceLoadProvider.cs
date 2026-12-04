@@ -11,7 +11,7 @@ namespace ServerStartupOrchestrator.Worker.Load;
 /// </summary>
 public sealed class WindowsPerformanceLoadProvider : IServerLoadProvider, IDisposable
 {
-    private static readonly TimeSpan WarmUpDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan WarmUpDelay = TimeSpan.FromMilliseconds(1000);
     private const int MaximumSamples = 4096;
 
     private readonly Func<IPerformanceCounterReader> _readerFactory;
@@ -84,7 +84,7 @@ public sealed class WindowsPerformanceLoadProvider : IServerLoadProvider, IDispo
             }
             catch (Exception exception) when (exception is InvalidOperationException or
                 UnauthorizedAccessException or System.ComponentModel.Win32Exception or
-                IOException or ArgumentException or ObjectDisposedException)
+                IOException or ArgumentException)
             {
                 ResetReader();
                 AddUnknown(now);

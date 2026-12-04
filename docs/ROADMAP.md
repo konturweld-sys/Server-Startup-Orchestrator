@@ -31,10 +31,11 @@
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
-- [ ] Implement the documented component state model and transition evaluator.
-- [ ] Add unit tests for configuration, component registry, dependency validation, load-window evaluation, state transitions, and retry accounting.
+- [x] Implement the documented component state model and pure transition evaluator.
+- [x] Add dependency-free automated Core assertions for state transitions and load-window evaluation.
+- [ ] Add tests for configuration, component registry, dependency validation, and retry accounting.
 
-**Acceptance:** builds cleanly on the pinned .NET 10 SDK; tests pass; does not install itself or modify any production service.
+**Acceptance:** Core builds cleanly on the pinned .NET 10 SDK; all automated tests pass; does not install itself or modify any production service.
 
 ## Stage 2 — Read-only monitoring
 

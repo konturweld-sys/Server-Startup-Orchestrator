@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 124 Core checks pass on .NET SDK 10.0.404. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
+**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 125 Core checks are registered; final CI verification for the latest increment is pending. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
 
 ## 1. Project boundaries
 
@@ -68,7 +68,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
 - `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
 - `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (124 checks; latest GitHub Actions run passed).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; final GitHub Actions run pending).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`

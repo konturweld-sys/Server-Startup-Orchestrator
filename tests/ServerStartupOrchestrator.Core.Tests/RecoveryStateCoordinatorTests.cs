@@ -7,8 +7,8 @@ internal static class RecoveryStateCoordinatorTests
 {
     public static IReadOnlyList<(string Name, Action Run)> All =>
     [
-        ("Coordinator persists Issued intent before caller executes side effect", PersistsBeforeSideEffect),
-        ("Side-effect exception leaves persisted Issued intent intact", SideEffectFailureKeepsIssuedIntent),
+        ("Coordinator persists Prepared intent before caller executes side effect", PreparedIntentPersistsBeforeSideEffect),
+        ("Side-effect exception leaves persisted Prepared intent for reconciliation", SideEffectFailureKeepsPreparedIntent),
         ("Storage write failure prevents side effect", StorageFailurePreventsSideEffect),
         ("Generation conflict prevents side effect", GenerationConflictPreventsSideEffect),
         ("Restart preserves incident identity and attempt count", RestartPreservesIncident),
@@ -16,41 +16,44 @@ internal static class RecoveryStateCoordinatorTests
         ("Corrupt storage fails closed", CorruptStorageFailsClosed)
     ];
 
-    private static void PersistsBeforeSideEffect()
+    private static void PreparedIntentPersistsBeforeSideEffect()
     {
         var store = new SpyStore();
         var coordinator = new RecoveryStateCoordinator(store);
         var actionId = Guid.NewGuid();
-
-        coordinator.PrepareStartAsync("gitea", actionId, Policy(), Now(), CancellationToken.None)
-            .AsTask().GetAwaiter().GetResult();
-        var issued = coordinator.MarkStartIssuedAsync(
-            "gitea", actionId, Policy(), Now().AddSeconds(1), CancellationToken.None)
+        var prepared = coordinator.PrepareStartAsync(
+            "gitea", actionId, Policy(), Now(), CancellationToken.None)
             .AsTask().GetAwaiter().GetResult();
 
-        var sideEffectObservedPersistedState = false;
+        var sideEffectObservedPersistedIntent = false;
         void SideEffect()
         {
-            sideEffectObservedPersistedState =
-                store.Snapshot?.PendingActions["gitea"].Phase == RecoveryActionPhase.Issued &&
-                store.Snapshot.Incidents["gitea"].AttemptsIssued == 1 &&
-                store.Snapshot.Incidents["gitea"].IncidentId == issued.Incidents["gitea"].IncidentId;
+            sideEffectObservedPersistedIntent =
+                store.Snapshot?.PendingActions["gitea"].Phase == RecoveryActionPhase.Prepared &&
+                store.Snapshot.Incidents["gitea"].AttemptsIssued == 0 &&
+                store.Snapshot.Incidents["gitea"].IncidentId == prepared.Incidents["gitea"].IncidentId;
         }
 
         SideEffect();
-        Check(sideEffectObservedPersistedState, "Side effect ran before durable Issued intent.");
-        Check(store.SaveCount == 2, "Expected Prepared and Issued snapshots to be saved.");
+        Check(sideEffectObservedPersistedIntent, "SCM side effect ran before durable Prepared intent.");
+        Check(store.SaveCount == 1, "Prepared intent was not durably saved exactly once.");
+
+        // The host marks the action Issued only after SCM confirms acceptance.
+        var issued = coordinator.MarkStartIssuedAsync(
+            "gitea", actionId, Policy(), Now().AddSeconds(1), CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+        Check(issued.PendingActions["gitea"].Phase == RecoveryActionPhase.Issued,
+            "Accepted SCM action was not committed as Issued.");
+        Check(issued.Incidents["gitea"].AttemptsIssued == 1,
+            "Issued attempt was not counted exactly once.");
     }
 
-    private static void SideEffectFailureKeepsIssuedIntent()
+    private static void SideEffectFailureKeepsPreparedIntent()
     {
         var store = new SpyStore();
         var coordinator = new RecoveryStateCoordinator(store);
         var actionId = Guid.NewGuid();
         coordinator.PrepareStartAsync("gitea", actionId, Policy(), Now(), CancellationToken.None)
-            .AsTask().GetAwaiter().GetResult();
-        coordinator.MarkStartIssuedAsync(
-            "gitea", actionId, Policy(), Now().AddSeconds(1), CancellationToken.None)
             .AsTask().GetAwaiter().GetResult();
 
         try
@@ -59,56 +62,43 @@ internal static class RecoveryStateCoordinatorTests
         }
         catch (IOException)
         {
-            // The caller must reconcile actual SCM state; it must not roll back the durable intent.
+            // Do not roll back Prepared. The host must reconcile actual SCM state after restart.
         }
 
-        Check(store.Snapshot!.PendingActions["gitea"].Phase == RecoveryActionPhase.Issued,
-            "Issued intent was unexpectedly rolled back.");
-        Check(store.Snapshot.Incidents["gitea"].AttemptsIssued == 1,
-            "Issued attempt count was lost.");
+        Check(store.Snapshot!.PendingActions["gitea"].Phase == RecoveryActionPhase.Prepared,
+            "Prepared intent was unexpectedly rolled back or advanced without SCM confirmation.");
+        Check(store.Snapshot.Incidents["gitea"].AttemptsIssued == 0,
+            "Unconfirmed SCM request was incorrectly counted as an issued attempt.");
     }
 
     private static void StorageFailurePreventsSideEffect()
     {
-        var store = new SpyStore();
+        var store = new SpyStore { FailNextSave = true };
         var coordinator = new RecoveryStateCoordinator(store);
-        var actionId = Guid.NewGuid();
-        coordinator.PrepareStartAsync("gitea", actionId, Policy(), Now(), CancellationToken.None)
-            .AsTask().GetAwaiter().GetResult();
-
-        store.FailNextSave = true;
         var sideEffectCalled = false;
         try
         {
-            coordinator.MarkStartIssuedAsync(
-                "gitea", actionId, Policy(), Now().AddSeconds(1), CancellationToken.None)
+            coordinator.PrepareStartAsync("gitea", Guid.NewGuid(), Policy(), Now(), CancellationToken.None)
                 .AsTask().GetAwaiter().GetResult();
             sideEffectCalled = true;
         }
         catch (IOException)
         {
-            // Expected: no action is permitted without durable Issued state.
+            // Expected: no SCM action is permitted without durable Prepared intent.
         }
 
-        Check(!sideEffectCalled, "Coordinator returned despite storage failure.");
-        Check(store.Snapshot!.PendingActions["gitea"].Phase == RecoveryActionPhase.Prepared,
-            "Failed write changed the durable snapshot.");
+        Check(!sideEffectCalled, "SCM side effect was allowed after persistence failure.");
+        Check(store.Snapshot is null, "Failed write unexpectedly changed the durable snapshot.");
     }
 
     private static void GenerationConflictPreventsSideEffect()
     {
-        var store = new SpyStore();
+        var store = new SpyStore { ForceGenerationConflict = true };
         var coordinator = new RecoveryStateCoordinator(store);
-        var actionId = Guid.NewGuid();
-        coordinator.PrepareStartAsync("gitea", actionId, Policy(), Now(), CancellationToken.None)
-            .AsTask().GetAwaiter().GetResult();
-
-        store.ForceGenerationConflict = true;
         var sideEffectCalled = false;
         try
         {
-            coordinator.MarkStartIssuedAsync(
-                "gitea", actionId, Policy(), Now().AddSeconds(1), CancellationToken.None)
+            coordinator.PrepareStartAsync("gitea", Guid.NewGuid(), Policy(), Now(), CancellationToken.None)
                 .AsTask().GetAwaiter().GetResult();
             sideEffectCalled = true;
         }
@@ -117,9 +107,8 @@ internal static class RecoveryStateCoordinatorTests
             // Expected: fail closed.
         }
 
-        Check(!sideEffectCalled, "Side effect was allowed after generation conflict.");
-        Check(store.Snapshot!.PendingActions["gitea"].Phase == RecoveryActionPhase.Prepared,
-            "Conflicting write modified the stored snapshot.");
+        Check(!sideEffectCalled, "SCM side effect was allowed after generation conflict.");
+        Check(store.Snapshot is null, "Conflicting write modified the stored snapshot.");
     }
 
     private static void RestartPreservesIncident()

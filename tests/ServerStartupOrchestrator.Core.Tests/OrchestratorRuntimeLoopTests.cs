@@ -36,7 +36,9 @@ internal static class OrchestratorRuntimeLoopTests
         var runtime = Runtime(Config(components, stabilization: 5), store, observer, boot,
             new FakeLoad(clock), new FakeCommands(), dispatcher, clock);
 
-        runtime.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        runtime.RunAsync(stop.Token).GetAwaiter().GetResult();
 
         Equal(1, boot.CallCount);
         Equal(2, observer.CallCount);
@@ -73,12 +75,14 @@ internal static class OrchestratorRuntimeLoopTests
                 ["child"] = new[] { "parent" }
             });
 
-        runtime.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        runtime.RunAsync(stop.Token).GetAwaiter().GetResult();
 
         Equal(1, commands.StartCount);
         Equal(false, store.Snapshot!.Incidents["parent"].IsOpen);
         Equal(RecoveryActionPhase.Issued, store.Snapshot.PendingActions["child"].Phase);
-        Equal(4, observer.CallCount); // Startup unresolved parent, full watchdog sample, then retry reconciliation of both IDs.
+        Equal(5, observer.CallCount); // Startup parent, full watchdog sample, then retry reconciliation of parent and child.
     }
 
     private static void StorageCorruptionClosesGate()
@@ -101,7 +105,9 @@ internal static class OrchestratorRuntimeLoopTests
         var runtime = Runtime(Config(components), store, observer, new FakeBoot(Boot(clock.UtcNow)),
             new FakeLoad(clock), commands, dispatcher, clock);
 
-        runtime.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        runtime.RunAsync(stop.Token).GetAwaiter().GetResult();
         dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
         dispatchTask.GetAwaiter().GetResult();
 
@@ -269,13 +275,13 @@ internal static class OrchestratorRuntimeLoopTests
 
     private sealed class DelegateObserver(Func<string, int, Task<ComponentObservedFact>> observe) : IComponentFactObserver
     {
-        private readonly Dictionary<string, int> _calls = new(StringComparer.OrdinalIgnoreCase);
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _calls =
+            new(StringComparer.OrdinalIgnoreCase);
         public int CallCount => _calls.Values.Sum();
         public Task<ComponentObservedFact> ObserveAsync(string componentId, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            _calls.TryGetValue(componentId, out var count);
-            _calls[componentId] = ++count;
+            var count = _calls.AddOrUpdate(componentId, 1, (_, previous) => previous + 1);
             return observe(componentId, count);
         }
     }

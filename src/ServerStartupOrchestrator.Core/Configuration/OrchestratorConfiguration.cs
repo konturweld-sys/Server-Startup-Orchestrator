@@ -30,7 +30,11 @@ public sealed record TelegramConfiguration(
     int RequestTimeoutSeconds,
     int DeliveryAttempts,
     int RetryIntervalSeconds,
-    string QueueDirectory);
+    string QueueDirectory)
+{
+    public int RepeatNotificationCooldownMinutes { get; init; } = 60;
+    public int NotificationQueueCapacity { get; init; } = 256;
+}
 
 public sealed record LoggingConfiguration(
     bool WindowsEventLogEnabled,

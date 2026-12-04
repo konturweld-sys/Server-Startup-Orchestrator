@@ -90,7 +90,7 @@ Maintenance is an action-suppression gate. Read-only probes may continue. Do not
 | `RetryIntervalSeconds` | Integer | `60` | Delay before retrying queued delivery; allowed 10–3600 |
 | `RepeatNotificationCooldownMinutes` | Integer | `60` | Suppress identical component/incident state-and-reason notifications until this reminder interval; allowed 0–10080 |
 | `NotificationQueueCapacity` | Integer | `256` | Maximum in-memory Core notification queue size; allowed 16–10000; overflow drops oldest |
-| `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Reserved for the future durable Worker outbox; Core currently uses a bounded in-memory channel |
+| `QueueDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\Notifications` | Persistent Worker JSON Outbox; FIFO, atomic temp/flush/rename, corruption quarantine, and soft capacity preserving Critical records |
 
 `EncryptedBotToken` is Base64-encoded DPAPI ciphertext protected with `DataProtectionScope.CurrentUser`. Provisioning must therefore protect the token under the same Windows identity that will run the service. The Worker fails closed if decryption fails. The template intentionally contains no sample ciphertext that could be mistaken for a usable secret. The Worker protects the INI file and State/Outbox/Logs directories with explicit NTFS ACLs for SYSTEM, Administrators, and the current service identity. The chat ID is not a password, but it is still deployment-specific configuration and must not be committed.
 

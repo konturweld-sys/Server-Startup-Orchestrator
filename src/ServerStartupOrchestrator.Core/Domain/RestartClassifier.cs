@@ -2,6 +2,8 @@ namespace ServerStartupOrchestrator.Core.Domain;
 
 public enum RestartKind
 {
+    InitialBaselineEstablished,
+    BaselineEstablishedAfterMigration,
     OrchestratorRestartOnly,
     PlannedWindowsReboot,
     UnexpectedWindowsReboot,
@@ -50,19 +52,18 @@ public sealed class RestartClassifier
             !IsUtc(current.CurrentUtcNow) ||
             !IsUtc(current.CurrentBootTimeUtc.Value) ||
             current.CurrentBootTimeUtc.Value > current.CurrentUtcNow ||
-            previousBaseline is null ||
-            string.IsNullOrWhiteSpace(previousBaseline.LastKnownBootId) ||
-            !IsUtc(previousBaseline.LastKnownBootTimeUtc) ||
+            previousBaseline is not null && string.IsNullOrWhiteSpace(previousBaseline.LastKnownBootId) ||
+            previousBaseline is not null && (!IsUtc(previousBaseline.LastKnownBootTimeUtc) ||
             !IsUtc(previousBaseline.RecordedAtUtc) ||
             previousBaseline.Generation < 0 ||
             previousBaseline.LastKnownBootTimeUtc > previousBaseline.RecordedAtUtc ||
-            previousBaseline.RecordedAtUtc > current.CurrentUtcNow)
+            previousBaseline.RecordedAtUtc > current.CurrentUtcNow))
         {
             return Indeterminate(
                 "Отсутствуют достоверные или согласованные сведения о текущей либо предыдущей загрузке ОС.");
         }
 
-        var sameBootId = string.Equals(
+        if (previousBaseline is null)\n            return new RestartClassificationResult(RestartKind.InitialBaselineEstablished,\n                "Первичная загрузочная база достоверно установлена.", false, false);\n\n        var sameBootId = string.Equals(
             current.CurrentBootId.Trim(),
             previousBaseline.LastKnownBootId.Trim(),
             StringComparison.OrdinalIgnoreCase);
@@ -89,7 +90,7 @@ public sealed class RestartClassifier
                 StringComparison.OrdinalIgnoreCase) &&
             IsUtc(marker.CreatedAtUtc) &&
             IsUtc(marker.ExpiresAtUtc) &&
-            marker.CreatedAtUtc <= current.CurrentUtcNow &&
+            marker.CreatedAtUtc >= previousBaseline.RecordedAtUtc &&\n            current.CurrentUtcNow >= marker.CreatedAtUtc &&
             marker.ExpiresAtUtc > marker.CreatedAtUtc &&
             current.CurrentUtcNow <= marker.ExpiresAtUtc;
 

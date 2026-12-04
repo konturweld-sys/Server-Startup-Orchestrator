@@ -219,5 +219,9 @@ public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
         {
             throw new RecoveryStateCorruptException("Recovery state file uses an unsupported serialization shape.", exception);
         }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            throw new RecoveryStateCorruptException("Recovery state file contains an invalid object structure.", exception);
+        }
     }
 }

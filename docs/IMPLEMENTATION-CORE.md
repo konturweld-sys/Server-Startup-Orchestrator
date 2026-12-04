@@ -52,7 +52,19 @@ The preferred CPU candidate is Processor Information / % Processor Utility / _To
 
 Counter exceptions, missing instances, non-finite values, and stale samples map to Unknown. The sampler must not crash the monitoring loop.
 
-## 7. Build and verification gate
+## 7. Current implementation files
+
+- `Domain/ReadinessStatus.cs`
+- `Domain/ManagementPolicy.cs`
+- `Domain/OrchestrationState.cs`
+- `Domain/ServiceStatus.cs`
+- `Domain/ServerLoadSnapshot.cs`
+- `Probes/IReadinessProbe.cs`, `ProbeContext.cs`, `ProbeResult.cs`, and `ProbeFailureKind.cs`
+- `Scheduling/LoadGateDecision.cs` and `LoadWindowEvaluator.cs`
+
+These files are committed but have not yet been compiled or test-executed in the user's development environment.
+
+## 8. Build and verification gate
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Once verified:
 - pin the SDK in global.json;

@@ -82,13 +82,22 @@ public static class DirectoryAclGuard
         var verified = info.GetAccessControl(AccessControlSections.Access);
         if (!verified.AreAccessRulesProtected)
             throw new UnauthorizedAccessException($"ACL inheritance remains enabled for '{fullPath}'.");
-        foreach (FileSystemAccessRule rule in verified.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        var fileRules = verified.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToArray();
+        foreach (var rule in fileRules)
         {
             if (rule.IdentityReference is not SecurityIdentifier sid ||
                 !allowed.Contains(sid.Value) ||
                 rule.AccessControlType != AccessControlType.Allow ||
                 (rule.FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
                 throw new UnauthorizedAccessException($"Unexpected ACL entry remains on '{fullPath}'.");
+        }
+        foreach (var sidValue in allowed)
+        {
+            var sid = new SecurityIdentifier(sidValue);
+            if (!fileRules.Any(rule => rule.IdentityReference == sid))
+                throw new UnauthorizedAccessException($"Required FullControl ACE is missing for '{sid.Value}' on '{fullPath}'.");
         }
     }
 

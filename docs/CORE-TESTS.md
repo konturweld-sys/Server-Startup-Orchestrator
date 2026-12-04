@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 123 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 124 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -29,7 +29,7 @@ Coverage includes:
 - boot reconciliation for NotFound bootstrap, atomic marker consumption and baseline update, storage failure, indeterminate no-write behavior, pending-intent gating, preservation of a future marker on orchestrator-only restart, v1-to-v2 migration without generation loss, explicit NotFound-versus-Corrupted load status, and generation-conflict abort;
 - eight startup pipeline integration cases covering Prepared/Running/Ready, Prepared/Stopped, Issued/Stopped at the attempt limit, Unknown facts, reconciliation write failure, observation-only initial bootstrap, persistence/gating for Running-but-NotReady services, and propagation of unresolved prerequisite gates to dependents.
 
-- DAG launch scheduling: closed global gate, ObserveOnly, independent branch progress despite Critical dependency branch, Running-but-NotReady prerequisite blocking, Unknown/high-load deferral without forced start, preservation of Healthy state under high load, and manual Critical recovery with dependent unblocking.
+- DAG launch scheduling: closed global gate, ObserveOnly, independent branch progress despite Critical dependency branch, Running-but-NotReady prerequisite blocking, Unknown/high-load deferral without forced start, preservation of Healthy state under high load, and manual Critical recovery with dependent unblocking; selected maintenance pauses only the selected component while independent DAG branches continue.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

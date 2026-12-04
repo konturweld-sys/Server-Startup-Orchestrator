@@ -1,10 +1,10 @@
 # Core Implementation Baseline
 
-**Status:** The schema-v2 persistence, boot reconciliation, startup intent pipeline, and first platform-neutral `DagLaunchScheduler` implementation are committed. Seven scheduler acceptance scenarios are registered; GitHub Actions build and all 117 Core checks pass on .NET SDK 10.0.404. Development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** Stage 4.3 Core is implemented and committed: schema-v2 persistence, boot/startup reconciliation, `DagLaunchScheduler`, `OrchestratorRuntimeLoop`, and bounded diagnostic notification dispatch. GitHub Actions build and all 123 Core checks pass on .NET SDK 10.0.404. The Core layer is ready for the Windows Worker Service; development-workstation verification and exact local SDK pinning remain pending.
 
 ## 1. Project boundaries
 
-- `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, and deterministic scheduling logic.
+- `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, and notification queue/deduplication.
 - The future Windows Worker project will target `net10.0-windows` and own Windows Service Control Manager, Windows performance counters, DPAPI, and Windows Event Log adapters.
 - Probe implementations remain read-only. Service-control operations belong to a separate action interface and are gated by configuration, maintenance, dependency state, load gate, and explicit authorization.
 - Do not add machine-specific service names, ports, process names, connection strings, or dependencies to the Core assembly.
@@ -66,7 +66,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (117 checks registered; latest CI result pending)
+- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.\n- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.\n- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (123 checks; latest GitHub Actions run passed).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -82,7 +82,7 @@ INI syntax parsing, typed semantic validation, and component-section registry lo
 
 The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, Windows service identity/ACL provisioning, backup/retention policy, and SCM adapter integration remain pending.
 
-Recovery accounting, durable atomic persistence, OS boot reconciliation, and the startup intent-reconciliation pipeline are implemented in Core. Windows observation and service-control execution remain host responsibilities.
+Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The notification queue is intentionally in-memory and bounded; delivery is isolated behind `IOrchestratorEventSink`. Windows observation, service-control execution, Windows load sampling, durable notification delivery, and sink adapters remain host responsibilities.
 
 These files are committed but have not yet been compiled or test-executed in the user's development environment.
 
@@ -90,8 +90,8 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 117 current checks;
+- build Core and execute all 123 current checks;
 - extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
-- then create the Windows Worker Service host project.
+- then create the `ServerStartupOrchestrator.Worker` Windows Worker Service host project.
 
 No production host changes or service installation are part of this stage.

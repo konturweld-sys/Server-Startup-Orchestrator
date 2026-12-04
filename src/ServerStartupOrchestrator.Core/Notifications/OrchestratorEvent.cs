@@ -24,6 +24,17 @@ public sealed record DiagnosticNotificationPolicy(
     int DeliveryAttempts,
     TimeSpan RetryInterval)
 {
+    public static DiagnosticNotificationPolicy FromConfiguration(
+        ServerStartupOrchestrator.Core.Configuration.TelegramConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new DiagnosticNotificationPolicy(
+            TimeSpan.FromMinutes(configuration.RepeatNotificationCooldownMinutes),
+            configuration.NotificationQueueCapacity,
+            configuration.DeliveryAttempts,
+            TimeSpan.FromSeconds(configuration.RetryIntervalSeconds));
+    }
+
     public void Validate()
     {
         if (RepeatNotificationCooldown < TimeSpan.Zero)

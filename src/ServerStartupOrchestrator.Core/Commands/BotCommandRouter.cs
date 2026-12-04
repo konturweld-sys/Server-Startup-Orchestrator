@@ -231,6 +231,12 @@ public sealed class BotCommandRouter(
             (command.UserId is null || !_options.AllowedUserIds.Contains(command.UserId.Value)))
             return Ignore();
 
+        var tokens = (command.RawText ?? string.Empty)
+            .Trim()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0 || !tokens[0].StartsWith('/'))
+            return Ignore();
+
         if (command.MessageSentAtUtc.Offset != TimeSpan.Zero ||
             command.MessageSentAtUtc < _startedAtUtc.AddSeconds(-_options.MaxCommandAgeSeconds) ||
             command.MessageSentAtUtc > _utcNow().ToUniversalTime().AddMinutes(1))
@@ -238,12 +244,6 @@ public sealed class BotCommandRouter(
 
         if (!TryAcquireRateLimit(command.ChatId))
             return Reply("Слишком часто. Повторите команду через несколько секунд.", true);
-
-        var tokens = (command.RawText ?? string.Empty)
-            .Trim()
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0 || !tokens[0].StartsWith('/'))
-            return Ignore();
 
         var commandName = tokens[0].Split('@', 2)[0].ToLowerInvariant();
         switch (commandName)
@@ -271,7 +271,7 @@ public sealed class BotCommandRouter(
     {
         if (tokens.Length < 2 || !int.TryParse(tokens[1], NumberStyles.None,
                 CultureInfo.InvariantCulture, out var minutes))
-            return Reply("Синтаксис: /plan-reboot <минуты> [причина]", true);
+            return Reply("Синтаксис: /plan-reboot &lt;минуты&gt; [причина]", true);
 
         var reason = tokens.Length > 2 ? string.Join(' ', tokens.Skip(2)) : null;
         var result = await _rebootMarkers.ScheduleAsync(
@@ -283,7 +283,7 @@ public sealed class BotCommandRouter(
         string[] tokens, CancellationToken cancellationToken)
     {
         if (tokens.Length != 2)
-            return Reply("Синтаксис: /incident <ComponentId или IncidentId>", true);
+            return Reply("Синтаксис: /incident &lt;ComponentId или IncidentId&gt;", true);
 
         var loaded = await _stateStore.LoadStateAsync(cancellationToken).ConfigureAwait(false);
         if (loaded.Status != StateLoadStatus.Found || loaded.Snapshot is null)
@@ -319,8 +319,8 @@ public sealed class BotCommandRouter(
         var actionsEnabled = snapshot is null ? "unknown" : snapshot.ActionsEnabled.ToString().ToLowerInvariant();
         return "<b>Команды оркестратора</b>\n" +
             "/status — состояние последнего такта\n" +
-            "/incident <ComponentId или IncidentId> — активный инцидент\n" +
-            "/plan-reboot <минуты> [причина] — отметить плановую перезагрузку\n" +
+            "/incident &lt;ComponentId или IncidentId&gt; — активный инцидент\n" +
+            "/plan-reboot &lt;минуты&gt; [причина] — отметить плановую перезагрузку\n" +
             "/cancel-reboot — отменить маркер перезагрузки\n" +
             "/help — эта справка\n\n" +
             $"DryRun: <b>{dryRun}</b>\n" +
@@ -364,9 +364,19 @@ public sealed class BotCommandRouter(
 
         if (snapshot.ActiveRebootMarker is { } marker)
             lines.Add($"\nПлановая перезагрузка: до {marker.ExpiresAtUtc:O}; причина: {WebUtility.HtmlEncode(marker.Reason)}");
-        return string.Join('\n', lines).Length <= 3900
-            ? string.Join('\n', lines)
-            : string.Join('\n', lines).Substring(0, 3897) + "...";
+        var output = new System.Text.StringBuilder();
+        foreach (var line in lines)
+        {
+            if (output.Length + line.Length + 1 > 3800)
+            {
+                output.Append("\\n...");
+                break;
+            }
+            if (output.Length > 0)
+                output.Append('\\n');
+            output.Append(line);
+        }
+        return output.ToString();
     }
 
     private bool TryAcquireRateLimit(long chatId)

@@ -41,7 +41,24 @@ var tests = new (string Name, Action Run)[]
     ("INI parser rejects entries before the first section", IniParserRejectsKeyBeforeSection),
     ("INI parser rejects malformed section headers", IniParserRejectsMalformedSection),
     ("INI parser rejects empty keys", IniParserRejectsEmptyKey),
-    ("INI parser preserves internal spaces and equals signs in values", IniParserPreservesValueContent)
+    ("INI parser preserves internal spaces and equals signs in values", IniParserPreservesValueContent),
+    ("Valid INI creates a complete immutable configuration", ValidIniCreatesConfiguration),
+    ("Malformed INI returns a validation error without throwing", MalformedIniFailsClosed),
+    ("Unknown global section is rejected", UnknownGlobalSectionIsRejected),
+    ("Unknown global key is rejected", UnknownGlobalKeyIsRejected),
+    ("Out-of-range monitoring interval is rejected", OutOfRangeMonitoringIntervalIsRejected),
+    ("Decimal configuration uses invariant culture", DecimalUsesInvariantCulture),
+    ("Selected maintenance requires component IDs", SelectedMaintenanceRequiresIds),
+    ("Maintenance rejects unknown component IDs", MaintenanceRejectsUnknownComponent),
+    ("Enabled Telegram requires encrypted token and chat ID", EnabledTelegramRequiresCredentials),
+    ("Managed process cannot use StartIfStopped", ManagedProcessCannotBeStarted),
+    ("Component registry returns prerequisite-first order", RegistryReturnsStartupOrder),
+    ("Registry rejects unknown dependency references", RegistryRejectsUnknownDependency),
+    ("Registry rejects malformed component IDs", RegistryRejectsMalformedComponentId),
+    ("Registry rejects invalid HTTP URL", RegistryRejectsInvalidHttpUrl),
+    ("Registry requires TCP host and port together", RegistryRequiresTcpHostAndPort),
+    ("Registry rejects unknown component keys", RegistryRejectsUnknownComponentKey),
+    ("Registry rejects empty dependency list entries", RegistryRejectsEmptyDependencyEntry)
 };
 
 var failures = new List<string>();
@@ -409,6 +426,198 @@ static void IniErrorHasLine(string content, int expectedLine)
 
     throw new InvalidOperationException("Expected IniParseException, but parsing succeeded.");
 }
+
+static void ValidIniCreatesConfiguration()
+{
+    var result = IniConfigurationLoader.Load(ValidIni());
+
+    Equal(true, result.IsValid);
+    Equal(2, result.Configuration!.Components.Count);
+    Equal("sql-default", result.Configuration.ComponentStartupOrder[0]);
+    Equal("gitea", result.Configuration.ComponentStartupOrder[1]);
+    Equal(true, result.Configuration.General.DryRun);
+    Equal(false, result.Configuration.General.ActionsEnabled);
+    Equal(3, result.Configuration.General.MaxStartAttempts);
+}
+
+static void MalformedIniFailsClosed()
+{
+    var result = IniConfigurationLoader.Load("[General\nEnabled=true");
+    Equal(false, result.IsValid);
+    Equal(null, result.Configuration);
+    Equal(true, result.Errors.Any(error => error.Contains("INI line 1")));
+}
+
+static void UnknownGlobalSectionIsRejected()
+{
+    var result = IniConfigurationLoader.Load(ValidIni() + "\n[Unexpected]\nValue=1");
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("Unknown section")));
+}
+
+static void UnknownGlobalKeyIsRejected()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "MonitoringIntervalSeconds=30",
+        "MonitoringIntervalSeconds=30\nMonitorInterval=5"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unknown key 'MonitorInterval'")));
+}
+
+static void OutOfRangeMonitoringIntervalIsRejected()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "MonitoringIntervalSeconds=30",
+        "MonitoringIntervalSeconds=2"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("MonitoringIntervalSeconds")));
+}
+
+static void DecimalUsesInvariantCulture()
+{
+    var invalid = IniConfigurationLoader.Load(ValidIni().Replace("CpuThresholdPercent=45", "CpuThresholdPercent=45,5"));
+    Equal(false, invalid.IsValid);
+
+    var valid = IniConfigurationLoader.Load(ValidIni().Replace("CpuThresholdPercent=45", "CpuThresholdPercent=45.5"));
+    Equal(true, valid.IsValid);
+    Equal(45.5, valid.Configuration!.General.CpuThresholdPercent);
+}
+
+static void SelectedMaintenanceRequiresIds()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "Scope=All",
+        "Scope=Selected"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("requires at least one ComponentIds")));
+}
+
+static void MaintenanceRejectsUnknownComponent()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "Scope=All\nComponentIds=",
+        "Scope=Selected\nComponentIds=missing-component"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unknown component ID")));
+}
+
+static void EnabledTelegramRequiresCredentials()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "[Telegram]\nEnabled=false",
+        "[Telegram]\nEnabled=true"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("EncryptedBotToken is required")));
+    Equal(true, result.Errors.Any(error => error.Contains("AdminChatId is required")));
+}
+
+static void ManagedProcessCannotBeStarted()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "[Component.gitea]\nEnabled=true\nKind=WindowsService",
+        "[Component.gitea]\nEnabled=true\nKind=ManagedProcess"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("StartIfStopped is supported only for WindowsService")));
+}
+
+static void RegistryReturnsStartupOrder()
+{
+    var document = IniDocumentParser.Parse(ValidIni());
+    var result = ComponentRegistryLoader.Load(document);
+
+    Equal(true, result.IsValid);
+    Equal("sql-default", result.TopologicalOrder[0]);
+    Equal("gitea", result.TopologicalOrder[1]);
+    Equal("gitea", result.Components.Single(component => component.Id == "gitea").ServiceName);
+}
+
+static void RegistryRejectsUnknownDependency()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "RequiredDependencies=sql-default",
+        "RequiredDependencies=sql-missing"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unknown dependency 'sql-missing'")));
+}
+
+static void RegistryRejectsMalformedComponentId()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace("[Component.gitea]", "[Component.Gitea Service]"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("kebab-case")));
+}
+
+static void RegistryRejectsInvalidHttpUrl()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "ProbeSet=service-running,http-health",
+        "ProbeSet=service-running,http-health\nHttpUrl=not-a-url"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("HttpUrl must be an absolute")));
+}
+
+static void RegistryRequiresTcpHostAndPort()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "ProbeSet=service-running,sql-query",
+        "ProbeSet=service-running,sql-query\nTcpHost=127.0.0.1"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("TcpHost requires TcpPort")));
+}
+
+static void RegistryRejectsUnknownComponentKey()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "ActionPolicy=ObserveOnly\n\n[Component.gitea]",
+        "ActionPolicy=ObserveOnly\nTypoKey=true\n\n[Component.gitea]"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("unknown key 'TypoKey'")));
+}
+
+static void RegistryRejectsEmptyDependencyEntry()
+{
+    var result = IniConfigurationLoader.Load(ValidIni().Replace(
+        "RequiredDependencies=sql-default",
+        "RequiredDependencies=sql-default,,rabbitmq"));
+    Equal(false, result.IsValid);
+    Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static string ValidIni() => """
+[General]
+Enabled=true
+DryRun=true
+ActionsEnabled=false
+MonitoringIntervalSeconds=30
+CpuThresholdPercent=45
+DiskQueueThreshold=2.0
+
+[Maintenance]
+Enabled=false
+Scope=All
+ComponentIds=
+
+[Telegram]
+Enabled=false
+
+[Logging]
+WindowsEventLogEnabled=true
+
+[Component.sql-default]
+Enabled=true
+Kind=WindowsService
+ServiceName=MSSQLSERVER
+ProbeSet=service-running,sql-query
+ActionPolicy=ObserveOnly
+
+[Component.gitea]
+Enabled=true
+Kind=WindowsService
+ServiceName=gitea
+RequiredDependencies=sql-default
+ProbeSet=service-running,http-health
+ActionPolicy=ObserveOnly
+""";
 
 static void InconsistentRetryStateFailsClosed()
 {

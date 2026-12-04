@@ -1,13 +1,19 @@
 # Implementation Roadmap
 
-**Current stage:** 0 — repository initialized and approved specification recorded.
+**Current stage:** 0 — repository, approved specification, state machine, and development/deployment boundary recorded.
 
-## Stage 0 — Repository and specification
+## Stage 0 — Repository and design baseline
 
 - [x] Create repository baseline.
 - [x] Record approved operating principles.
 - [x] Record known server facts and outstanding verification items.
-- [ ] Confirm implementation runtime and SDK available on the target server/development workstation.
+- [x] Define component state model and recovery-attempt semantics.
+- [x] Separate development workstation requirements from production runtime/deployment requirements.
+- [ ] Verify the development workstation's Visual Studio version and .NET 10 SDK.
+- [ ] Select and record the exact .NET SDK patch version; then pin it in `global.json`.
+- [ ] Select framework-dependent or self-contained publishing before production deployment.
+
+**Note:** Visual Studio and the .NET SDK are development-workstation requirements. The production server does not need Visual Studio or the SDK; its runtime prerequisites depend on the publish model selected later.
 
 ## Stage 1 — Safe application skeleton
 
@@ -16,7 +22,8 @@
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
-- [ ] Add unit tests for configuration and state transitions.
+- [ ] Implement the documented component state model.
+- [ ] Add unit tests for configuration, state transitions, and retry accounting.
 
 **Acceptance:** builds cleanly; tests pass; does not install itself or modify any production service.
 

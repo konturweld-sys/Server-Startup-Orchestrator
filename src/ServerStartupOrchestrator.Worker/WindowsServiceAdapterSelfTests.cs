@@ -108,12 +108,26 @@ internal static class WindowsServiceAdapterSelfTests
 
     private static async Task VerifyProcessProbeAsync()
     {
-        var name = Process.GetCurrentProcess().ProcessName;
-        var probe = new ProcessExistsProbe(name);
-        var result = await probe.ExecuteAsync(new ProbeContext(probe.ProbeId, "process-smoke", TimeSpan.FromSeconds(2)),
-            CancellationToken.None).ConfigureAwait(false);
-        if (result.Status != ReadinessStatus.Ready)
-            throw new InvalidOperationException("ProcessExistsProbe did not find the current process.");
+        using var child = Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = "-NoProfile -NonInteractive -Command Start-Sleep -Seconds 10",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Could not start the process probe fixture.");
+        try
+        {
+            var probe = new ProcessExistsProbe("powershell");
+            var result = await probe.ExecuteAsync(new ProbeContext(probe.ProbeId, "process-smoke", TimeSpan.FromSeconds(2)),
+                CancellationToken.None).ConfigureAwait(false);
+            if (result.Status != ReadinessStatus.Ready)
+                throw new InvalidOperationException("ProcessExistsProbe did not find the fixture process: " + result.Summary);
+        }
+        finally
+        {
+            if (!child.HasExited)
+                child.Kill(entireProcessTree: true);
+        }
     }
 
     private static ComponentConfiguration Component(string id, string service, ManagementPolicy policy, string probe) =>

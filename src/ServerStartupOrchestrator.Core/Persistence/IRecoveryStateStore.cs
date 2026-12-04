@@ -9,6 +9,23 @@ public interface IRecoveryStateStore
 {
     ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken);
 
+    async ValueTask<StateLoadResult> LoadStateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var snapshot = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            return snapshot is null ? StateLoadResult.NotFound() : StateLoadResult.Found(snapshot);
+        }
+        catch (RecoveryStateCorruptException exception)
+        {
+            return StateLoadResult.Corrupted(exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return StateLoadResult.StorageError(exception.Message);
+        }
+    }
+
     /// <summary>
     /// Atomically saves the snapshot only if the currently stored generation
     /// equals expectedGeneration. The initial empty store has generation zero.

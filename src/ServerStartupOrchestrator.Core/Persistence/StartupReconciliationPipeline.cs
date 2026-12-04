@@ -110,9 +110,12 @@ public sealed class StartupReconciliationPipeline(
                         break;
 
                     case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
-                        var runningSnapshot = await _recovery.MarkRunningAwaitingReadinessAsync(
-                            componentId, intent!.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
-                        expectedGeneration = runningSnapshot.Generation;
+                        if (intent!.Phase != RecoveryActionPhase.ConfirmedRunningAwaitingReadiness)
+                        {
+                            var runningSnapshot = await _recovery.MarkRunningAwaitingReadinessAsync(
+                                componentId, intent.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);
+                            expectedGeneration = runningSnapshot.Generation;
+                        }
                         unresolved.Add(componentId);
                         diagnostics.Add($"{componentId}: service is running but has not reached readiness. {fact.Diagnostic}");
                         break;
@@ -292,7 +295,7 @@ public sealed class StartupReconciliationPipeline(
                         break;
 
                     case IntentReconciliationDecision.ConfirmedRunningAwaitingReadiness:
-                        if (intent is not null)
+                        if (intent is not null && intent.Phase != RecoveryActionPhase.ConfirmedRunningAwaitingReadiness)
                         {
                             var running = await _recovery.MarkRunningAwaitingReadinessAsync(
                                 componentId, intent.ActionId, observedAt, cancellationToken, expectedGeneration).ConfigureAwait(false);

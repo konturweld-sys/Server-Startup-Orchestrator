@@ -1,18 +1,15 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Notifications;
+using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 
 namespace ServerStartupOrchestrator.Worker.Notifications;
 
 /// <summary>Delivers the oldest durable event and acknowledges it only after Telegram confirms success.</summary>
 public sealed class TelegramOutboxSender(
     FileSystemOutboxStore outbox,
-    HttpClient httpClient,
-    string botToken,
+    ITelegramBotClient botClient,
     string adminChatId,
     TimeSpan requestTimeout,
     ILogger<TelegramOutboxSender> logger) : BackgroundService
@@ -28,8 +25,9 @@ public sealed class TelegramOutboxSender(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (string.IsNullOrWhiteSpace(botToken) || string.IsNullOrWhiteSpace(adminChatId))
-            throw new InvalidOperationException("Telegram sender requires a configured token and AdminChatId.");
+        if (string.IsNullOrWhiteSpace(adminChatId))
+            throw new InvalidOperationException("Telegram sender requires a configured AdminChatId.");
+        ArgumentNullException.ThrowIfNull(botClient);
         if (requestTimeout < TimeSpan.FromSeconds(1) || requestTimeout > TimeSpan.FromSeconds(60))
             throw new ArgumentOutOfRangeException(nameof(requestTimeout));
 
@@ -95,31 +93,11 @@ public sealed class TelegramOutboxSender(
 
         try
         {
-            var message = BuildMessage(item);
-            var endpoint = new Uri($"https://api.telegram.org/bot{botToken}/sendMessage");
-            using var response = await httpClient.PostAsJsonAsync(endpoint,
-                new TelegramSendRequest(adminChatId, message), timeout.Token).ConfigureAwait(false);
-
-            TelegramApiResponse? api;
-            try
-            {
-                api = await response.Content.ReadFromJsonAsync<TelegramApiResponse>(
-                    cancellationToken: timeout.Token).ConfigureAwait(false);
-            }
-            catch (JsonException)
-            {
-                return SendResult.Failed(response.StatusCode == (HttpStatusCode)429 ? "RateLimitedInvalidBody" : "InvalidResponse");
-            }
-
-            if (response.IsSuccessStatusCode && api?.Ok == true)
-                return SendResult.Delivered;
-
-            var retryAfterSeconds = api?.Parameters?.RetryAfter;
-            if (response.StatusCode == (HttpStatusCode)429 &&
-                retryAfterSeconds.HasValue && retryAfterSeconds.Value > 0)
-                return SendResult.RateLimited(TimeSpan.FromSeconds(retryAfterSeconds.Value));
-
-            return SendResult.Failed($"Http{(int)response.StatusCode}");
+            await botClient.SendMessage(
+                adminChatId,
+                BuildMessage(item),
+                cancellationToken: timeout.Token).ConfigureAwait(false);
+            return SendResult.Delivered;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -129,13 +107,20 @@ public sealed class TelegramOutboxSender(
         {
             return SendResult.Failed("RequestTimeout");
         }
+        catch (ApiRequestException exception)
+        {
+            var retryAfter = exception.ErrorCode == 429 ? exception.Parameters?.RetryAfter : null;
+            if (retryAfter is > 0)
+                return SendResult.RateLimited(TimeSpan.FromSeconds(retryAfter.Value));
+            return SendResult.Failed($"Api{exception.ErrorCode}");
+        }
+        catch (RequestException exception)
+        {
+            return SendResult.Failed($"Request{exception.GetType().Name}");
+        }
         catch (HttpRequestException)
         {
             return SendResult.Failed("NetworkError");
-        }
-        catch (Exception exception) when (exception is IOException or JsonException)
-        {
-            return SendResult.Failed("TransportError");
         }
     }
 
@@ -148,13 +133,6 @@ public sealed class TelegramOutboxSender(
     }
 
     private static TimeSpan GetBackoff(int attempt) => Backoff[Math.Min(attempt - 1, Backoff.Length - 1)];
-
-    private sealed record TelegramSendRequest(
-        [property: JsonPropertyName("chat_id")] string ChatId,
-        [property: JsonPropertyName("text")] string Text);
-
-    private sealed record TelegramApiResponse(bool Ok, TelegramResponseParameters? Parameters);
-    private sealed record TelegramResponseParameters(int? RetryAfter);
 
     private sealed record SendResult(bool Success, TimeSpan? RetryAfter, string FailureKind)
     {

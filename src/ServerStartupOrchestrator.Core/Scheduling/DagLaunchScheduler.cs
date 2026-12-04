@@ -243,7 +243,7 @@ public sealed class DagLaunchScheduler(
 
             results[id] = Result(id, ScheduledComponentStatus.StartIssued,
                 "Start request accepted; durable Issued state was confirmed.");
-            CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, results);
+            CompleteObservationProjection(graph.TopologicalOrder, components, facts, recovery, context.StartupGate, context.MaintenanceComponentIds, results);
             return new SchedulingCycleResult(results, id, loadDecision, true)
             {
                 Diagnostics = diagnostics.AsReadOnly()

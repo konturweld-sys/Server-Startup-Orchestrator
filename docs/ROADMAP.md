@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 62 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 63 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 
@@ -34,7 +34,6 @@
 - [x] Implement the documented component state model and pure transition evaluator.
 - [x] Add dependency-free automated Core assertions for state transitions, load-window evaluation, and dependency graph validation.
 - [x] Add automated assertions for INI syntax parsing, semantic configuration validation, component registry loading, dependency-graph validation, and recovery-attempt accounting.
-- [x] Add automated assertions for semantic configuration validation and component registry loading.
 
 **Acceptance:** Core builds cleanly on the pinned .NET 10 SDK; all automated tests pass; does not install itself or modify any production service.
 
@@ -64,7 +63,7 @@
 
 ## Stage 4 — Dependency and recovery engine
 
-- [x] Implement pure dependency graph validation; runtime registry integration remains pending.
+- [x] Implement pure dependency graph validation and runtime registry integration.
 - [ ] Implement serialized per-component recovery.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
 - [ ] Implement durable atomic persistence and action reconciliation after controller restart.

@@ -74,7 +74,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/ServiceStatus.cs`
 - `Domain/ServerLoadSnapshot.cs`
 - `Probes/IReadinessProbe.cs`, `ProbeContext.cs`, `ProbeResult.cs`, and `ProbeFailureKind.cs`
-- `Scheduling/LoadGateDecision.cs`, `LoadWindowEvaluator.cs`, `LoadStabilityPolicy.cs`, `IServerLoadProvider.cs`, `IComponentCommandExecutor.cs`, `SchedulingCycleContext.cs`, and `DagLaunchScheduler.cs`
+- `Scheduling/LoadGateDecision.cs`, `LoadWindowEvaluator.cs`, `LoadStabilityGate.cs`, `LoadStabilityPolicy.cs`, `IServerLoadProvider.cs`, `IComponentCommandExecutor.cs`, `SchedulingCycleContext.cs`, and `DagLaunchScheduler.cs`
 
 The dependency validator treats required and optional edges as part of one directed graph for cycle detection. Required/optional classification remains available to later orchestration logic; a valid topological order is returned only when the entire graph passes validation.
 

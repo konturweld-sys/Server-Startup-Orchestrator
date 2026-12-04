@@ -16,7 +16,13 @@ Implement as a dedicated Windows Service with independent components:
 8. **Event Logger** — write Windows Event Log and structured rolling file logs.
 9. **Maintenance Gate** — suppress automated recovery while an administrator has intentionally paused orchestration.
 
-## 2. Control loop
+## 2. Technology baseline
+
+The application target is a .NET 10 LTS Worker Service using a Windows-specific target framework (`net10.0-windows`) and Windows Service hosting integration through `Microsoft.Extensions.Hosting.WindowsServices`. Candidate implementation packages are `System.ServiceProcess.ServiceController` for SCM operations, `System.Diagnostics.PerformanceCounter` for host metrics, `Telegram.Bot` for Telegram delivery, and `Microsoft.Data.SqlClient` for optional SQL readiness probes. Package versions will be selected and pinned when the development workstation SDK is verified; this design does not imply that any package has already been installed.
+
+The INI parser must implement the strict rules in `docs/INI-CONFIGURATION.md`. A small custom parser is acceptable only if it has complete tests for encoding, duplicate detection, strict keys, quoting/escaping, comments, numeric culture, and atomic reload. A third-party parser may be used only if it can meet the same contract. The parser should not be selected based on a target line count.
+
+## 3. Control loop
 
 The service should use one coordinated scheduler rather than spawning overlapping independent loops.
 

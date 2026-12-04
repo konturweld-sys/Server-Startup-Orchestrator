@@ -9,11 +9,12 @@ Implement as a dedicated Windows Service with independent components:
 1. **Configuration** — parse and validate the INI file; reject invalid or unsafe values at startup.
 2. **Service Monitor** — read Windows service state and process information without modifying service configuration.
 3. **Readiness Probes** — perform bounded TCP, SQL, RabbitMQ, HTTP, process, and later vendor-specific checks under the uniform contract in `docs/PROBE-CONTRACTS.md`.
-4. **Dependency Manager** — evaluate a directed dependency graph and determine which components may start or recover.
-5. **Recovery Manager** — perform bounded start/recovery actions and enforce retry/cooldown policy.
-6. **Notification Dispatcher** — send Telegram messages asynchronously with bounded timeouts and a durable retry queue.
-7. **Event Logger** — write Windows Event Log and structured rolling file logs.
-8. **Maintenance Gate** — suppress automated recovery while an administrator has intentionally paused orchestration.
+4. **Load Sampler** — collect bounded CPU/disk observations as nullable, timestamped metrics; load is used only for start scheduling and never substitutes for application readiness.
+5. **Dependency Manager** — evaluate a directed dependency graph and determine which components may start or recover.
+6. **Recovery Manager** — perform bounded start/recovery actions and enforce retry/cooldown policy.
+7. **Notification Dispatcher** — send Telegram messages asynchronously with bounded timeouts and a durable retry queue.
+8. **Event Logger** — write Windows Event Log and structured rolling file logs.
+9. **Maintenance Gate** — suppress automated recovery while an administrator has intentionally paused orchestration.
 
 ## 2. Control loop
 
@@ -34,13 +35,19 @@ For each cycle:
 
 A component action must be serialized per component. Repeated cycles must not launch concurrent starts/recovery attempts for the same service. Repeated cycles must also not create overlapping copies of the same probe for the same component.
 
-## 3. Dependency graph
+## 3. Load-aware startup scheduling
+
+The load-sampling and start-gating contract is defined in `docs/LOAD-AWARE-STARTUP.md`. The initial proposed stabilization delay is 30 seconds; proposed load sampling is once per second over a 10-second consecutive window, with a 180-second per-candidate maximum wait. CPU 45% and disk queue 2.0 are provisional, configurable thresholds requiring dry-run validation on the target host.
+
+Load is a separate dimension from SCM/process state and application readiness. Unknown metrics are nullable/Unknown, never zero. A high or unknown load condition defers the current start candidate; expiry of the maximum wait does not force a start. Independent components continue to be monitored and scheduled. The first implementation uses one coordinated scheduler and a single global start slot; parallel starts are not assumed safe.
+
+## 4. Dependency graph
 
 Represent dependencies explicitly as data, not as hard-coded nested conditionals. A dependent component is eligible only when all required dependencies are Ready. Optional dependencies must be distinguishable from required dependencies.
 
 Do not infer an application dependency solely because two services happen to be installed on the same host. Dependency edges require evidence from configuration, vendor documentation, or a user-approved operational decision.
 
-## 4. Readiness probe contract
+## 5. Readiness probe contract
 
 The normative probe model is defined in `docs/PROBE-CONTRACTS.md`.
 
@@ -57,7 +64,7 @@ Each probe has a hard deadline and cancellation boundary. Probe timeout, service
 
 Probes are read-only. Probe definitions are code-controlled identifiers; the INI file must not supply arbitrary executable paths or command strings.
 
-## 5. Recovery state machine
+## 6. Recovery state machine
 
 Suggested states:
 - Unknown
@@ -77,7 +84,7 @@ State transitions must be explicit and logged. Recovery attempts and cooldowns m
 
 A service reporting Running while required application readiness is not confirmed must not be treated as Ready. Indeterminate observations remain diagnostically uncertain and trigger bounded rechecks; they must not be silently reclassified as application failure. A service intentionally stopped during maintenance must not be restarted.
 
-## 6. Telegram delivery
+## 7. Telegram delivery
 
 Telegram integration is independent of monitored applications. It must not rely on the PDM Telegram bot or 1C services.
 
@@ -92,19 +99,19 @@ The notification dispatcher should:
 
 The durable queue must contain message content and incident identifiers only, never the bot token.
 
-## 7. DPAPI and service identity
+## 8. DPAPI and service identity
 
 Do not choose DPAPI CurrentUser or LocalMachine scope until the service identity is chosen. CurrentUser binds decryption to the service account profile; LocalMachine permits any sufficiently privileged local process to decrypt if it can access the ciphertext. The final design must use restrictive file ACLs as well as DPAPI.
 
 A separate provisioning workflow should encrypt the token for the intended runtime identity or machine scope. Plaintext must not be persisted by the provisioning tool.
 
-## 8. Logging and event order
+## 9. Logging and event order
 
 For critical incidents, attempt Telegram delivery first, then write Windows Event Log and file log. The dispatcher must have a strict time budget. If Telegram cannot be reached within that budget, local logging proceeds and the notification remains queued for retry.
 
 Logs should use structured fields and include incident ID, component, state transition, attempt number, action, duration, and outcome. Do not include credentials, full connection strings, or secret-bearing configuration.
 
-## 9. Safety and permissions
+## 10. Safety and permissions
 
 Use the least-privileged service identity that can:
 - query required service states and process details;

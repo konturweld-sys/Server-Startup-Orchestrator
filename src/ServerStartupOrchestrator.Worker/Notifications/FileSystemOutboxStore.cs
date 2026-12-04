@@ -64,7 +64,7 @@ public sealed class FileSystemOutboxStore
             var timestamp = createdAtUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'",
                 System.Globalization.CultureInfo.InvariantCulture);
             var fileName = $"{timestamp}_{sequence:D10}_{safeEvent.EventId:N}.json";
-            await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false);
+            if (!await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false))\n                return;
 
             var targetPath = Path.Combine(_directory, fileName);
             temporaryPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
@@ -161,7 +161,7 @@ public sealed class FileSystemOutboxStore
         finally { _gate.Release(); }
     }
 
-    private async ValueTask EnforceCapacityAsync(
+    private async ValueTask<bool> EnforceCapacityAsync(
         OrchestratorEventSeverity incomingSeverity, CancellationToken cancellationToken)
     {
         var files = GetQueueFiles();
@@ -198,15 +198,14 @@ public sealed class FileSystemOutboxStore
             if (victim is null)
             {
                 // Critical records are durable and take precedence over the soft cap.
-                if (incomingSeverity == OrchestratorEventSeverity.Critical)
-                    return;
-                throw new OutboxCapacityException(
-                    "Outbox is full of Critical events; a lower-severity event was rejected.");
+                return incomingSeverity == OrchestratorEventSeverity.Critical;
             }
 
             File.Delete(victim);
             files = GetQueueFiles();
         }
+
+        return true;
     }
 
     private string[] GetQueueFiles() => Directory.Exists(_directory)

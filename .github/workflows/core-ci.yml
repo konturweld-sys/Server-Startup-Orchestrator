@@ -32,3 +32,21 @@ jobs:
 
       - name: Run Core assertions
         run: dotnet run --no-build --configuration Release --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj
+
+  windows-build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Windows Worker Service
+        run: dotnet build src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj --configuration Release
+
+      - name: Run Worker host smoke test
+        run: dotnet run --no-build --configuration Release --project src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj -- --smoke-test

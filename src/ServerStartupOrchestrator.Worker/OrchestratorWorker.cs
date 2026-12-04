@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Configuration;
+using ServerStartupOrchestrator.Core.Commands;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Notifications;
 using ServerStartupOrchestrator.Core.Persistence;

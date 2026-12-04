@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** 1 — safe application skeleton. The platform-neutral Core domain now includes readiness and load-window evaluation, state projection, dependency-graph validation, recovery-attempt accounting, strict INI syntax parsing, typed semantic configuration validation, component registry loading, and atomic JSON recovery-state persistence/reconciliation through a durable state coordinator. A dependency-free assertion runner and .NET 10 GitHub Actions build/test workflow are committed. Windows adapters and the Worker Service host are not yet implemented. GitHub Actions built Core and passed all 91 checks using .NET SDK 10.0.404, including coordinator write-ahead/restart tests and deterministic OS restart classification. Boot baseline and one-time marker persistence remain pending. Development-workstation verification remains pending.
+**Stage:** Stage 5.4 is implemented and CI-verified; Stage 5.5 interactive Telegram commands are in progress on `stage-5.5-telegram-commands`. GitHub Actions run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) passed Core assertions and Windows Worker build/smoke tests for Stage 5.4. Stage 5.5 adds immutable in-memory runtime status, a platform-neutral command router, Generation-CAS reboot-marker operations, and a Worker Long Polling adapter. Stage 5.5 CI verification is pending. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding. No production deployment has occurred.
 
 The platform-neutral Core project is located at `src/ServerStartupOrchestrator.Core`. The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -49,7 +49,7 @@ The platform-neutral Core project is located at `src/ServerStartupOrchestrator.C
 - `docs/PROBE-CONTRACTS.md` — uniform readiness result, timeout, cancellation, freshness, and aggregation contract
 - `docs/LOAD-AWARE-STARTUP.md` — CPU/disk load sampling, stable-window gate, Unknown handling, and dependency-aware start scheduling
 - `docs/BUILD-AND-DEPLOYMENT.md` — separation of development workstation and production host
-- `docs/ROADMAP.md` — implementation stages and acceptance gates
+- `docs/ROADMAP.md` — implementation stages and acceptance gates\n- `docs/TELEGRAM-COMMANDS.md` — interactive command architecture and safety contract
 - `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled
 
 ## Safety boundary

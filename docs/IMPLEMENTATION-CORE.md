@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4 Core and Stages 5.1–5.4 are implemented and CI-verified. GitHub Actions run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) passed Linux Core assertions and Windows Worker build/smoke tests. Stage 5.5 interactive Telegram commands are implemented on branch `stage-5.5-telegram-commands`; its full CI verification is pending. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding; no production deployment has occurred.
+**Status:** Stage 4 Core and Stages 5.1–5.4 are implemented and CI-verified. GitHub Actions run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) passed Linux Core assertions and Windows Worker build/smoke tests. Stage 5.5 interactive Telegram commands are implemented on branch `stage-5.5-telegram-commands` and CI-verified by run [47347620218](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47347620218): 135/135 Core assertions, Windows Worker build with 0 warnings/0 errors, and Worker smoke-test passed. Stage 6 target-server ObserveOnly validation and final service-identity provisioning remain outstanding; no production deployment has occurred.
 
 ## 1. Project boundaries
 

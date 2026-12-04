@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Net;
 using ServerStartupOrchestrator.Core.Configuration;
@@ -311,16 +312,21 @@ public sealed class BotCommandRouter(
         return Reply(text);
     }
 
-    private string FormatHelp() =>
-        "<b>Команды оркестратора</b>\n" +
-        "/status — состояние последнего такта\n" +
-        "/incident <ComponentId или IncidentId> — активный инцидент\n" +
-        "/plan-reboot <минуты> [причина] — отметить плановую перезагрузку\n" +
-        "/cancel-reboot — отменить маркер перезагрузки\n" +
-        "/help — эта справка\n\n" +
-        $"DryRun: <b>{(_statusProvider.GetCurrentSnapshot()?.DryRun == true ? "true" : "unknown")}</b>\n" +
-        $"ActionsEnabled: <b>{(_statusProvider.GetCurrentSnapshot()?.ActionsEnabled == true ? "true" : "false/unknown")}</b>\n" +
-        $"Лимит: {_options.CommandRateLimitSeconds} сек.; срок маркера: до {_options.MaxRebootMarkerMinutes} мин.";
+    private string FormatHelp()
+    {
+        var snapshot = _statusProvider.GetCurrentSnapshot();
+        var dryRun = snapshot is null ? "unknown" : snapshot.DryRun.ToString().ToLowerInvariant();
+        var actionsEnabled = snapshot is null ? "unknown" : snapshot.ActionsEnabled.ToString().ToLowerInvariant();
+        return "<b>Команды оркестратора</b>\\n" +
+            "/status — состояние последнего такта\\n" +
+            "/incident <ComponentId или IncidentId> — активный инцидент\\n" +
+            "/plan-reboot <минуты> [причина] — отметить плановую перезагрузку\\n" +
+            "/cancel-reboot — отменить маркер перезагрузки\\n" +
+            "/help — эта справка\\n\\n" +
+            $"DryRun: <b>{dryRun}</b>\\n" +
+            $"ActionsEnabled: <b>{actionsEnabled}</b>\\n" +
+            $"Лимит: {_options.CommandRateLimitSeconds} сек.; срок маркера: до {_options.MaxRebootMarkerMinutes} мин.";
+    }
 
     private static string FormatStatus(RuntimeStatusSnapshot? snapshot)
     {
@@ -393,7 +399,7 @@ public sealed class BotCommandRouter(
         if (options.MaxRebootMarkerMinutes is < 1 or > 1440)
             throw new ArgumentOutOfRangeException(nameof(options.MaxRebootMarkerMinutes));
         ArgumentNullException.ThrowIfNull(options.AllowedUserIds);
-        return options;
+        return options with { AllowedUserIds = options.AllowedUserIds.ToFrozenSet() };
     }
 
     private static DateTimeOffset RequireUtc(DateTimeOffset value) =>

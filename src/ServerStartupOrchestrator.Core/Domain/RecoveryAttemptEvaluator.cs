@@ -31,9 +31,10 @@ public static class RecoveryAttemptEvaluator
         if (state.AttemptsIssued >= policy.MaxAttempts)
             return RecoveryAttemptDecision.AttemptLimitReached;
 
-        if (state.LastAttemptUtc is not { } lastAttempt)
+        if (state.LastAttemptUtc is null)
             return RecoveryAttemptDecision.Allowed;
 
+        var lastAttempt = state.LastAttemptUtc.Value;
         if (nowUtc < lastAttempt)
             return RecoveryAttemptDecision.InvalidState;
 

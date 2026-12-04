@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 4.3 — Core watchdog runtime and diagnostic notification dispatch are implemented. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions build and all 123 Core checks pass on .NET SDK 10.0.404. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
+**Current stage:** 4.3 — Core watchdog runtime and diagnostic notification dispatch are implemented. `OrchestratorRuntimeLoop` owns one-time boot reconciliation, periodic observation, unresolved-component retry reconciliation, DAG scheduling, storage-failure fail-closed behavior, and cancellation. `DiagnosticNotificationDispatcher` uses a bounded `Channel` with `DropOldest`, per-component/incident state-and-reason deduplication, reminder cooldown, and isolated delivery retries. GitHub Actions build and all 124 Core checks pass on .NET SDK 10.0.404. Core is ready for Stage 5 Windows infrastructure adapters; development-workstation SDK verification remains pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -29,8 +29,8 @@
 - [x] Implement strict INI syntax parser and typed semantic configuration validation.
 - [x] Implement component registry loading, strict field validation, dependency graph validation, and prerequisite-first ordering.
 - [ ] Add structured logging abstractions.
-- [ ] Add maintenance/pause control.
-- [ ] Add dry-run mode as the default.
+- [x] Add maintenance/pause control for all or selected components in the Core runtime.
+- [x] Enforce DryRun and ActionsEnabled gates before the Core scheduler can issue SCM commands.
 - [x] Implement the documented component state model and pure transition evaluator.
 - [x] Add dependency-free automated Core assertions for state transitions, load-window evaluation, and dependency graph validation.
 - [x] Add automated assertions for INI syntax parsing, semantic configuration validation, component registry loading, dependency-graph validation, and recovery-attempt accounting.
@@ -81,7 +81,7 @@
 - [x] Continue independent monitoring after a critical failure.
 - [x] Implement the unified `OrchestratorRuntimeLoop` with one-time boot initialization, bounded observation concurrency, per-component readiness timeout, fixed-rate cadence, unresolved retry reconciliation, dry-run/action gating, and graceful cancellation.
 - [x] Implement bounded diagnostic notification channel, DropOldest overflow, incident-aware state/reason deduplication, configurable reminder cooldown, and isolated delivery retries.
-- [x] Add six end-to-end runtime and notification acceptance scenarios; GitHub Actions passes all 123 Core checks.
+- [x] Add six end-to-end runtime and notification acceptance scenarios; GitHub Actions passes all 124 Core checks.
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 

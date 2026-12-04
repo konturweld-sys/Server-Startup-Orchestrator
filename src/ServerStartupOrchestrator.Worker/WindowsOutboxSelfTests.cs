@@ -232,7 +232,7 @@ ActionPolicy=ObserveOnly
                 FirstRequest.TrySetResult();
                 return Task.FromResult(new HttpResponseMessage((HttpStatusCode)429)
                 {
-                    Content = new StringContent("{\"ok\":false,\"parameters\":{\"retry_after\":1}}")
+                    Content = new StringContent("{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests: retry after 1\",\"parameters\":{\"retry_after\":1}}")
                 });
             }
 

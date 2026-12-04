@@ -40,7 +40,7 @@ The semantic loader then:
 - parses decimal thresholds with invariant culture and enforces documented numeric ranges;
 - validates `Maintenance.Scope` and ensures selected component IDs exist;
 - requires both `EncryptedBotToken` and `AdminChatId` when Telegram is enabled;
-- validates component kind, required service/process identity, action-policy compatibility, dependency references, and probe-specific endpoint fields; `ApplicationEndpoint` requires an HTTP(S) URL or a complete TCP host/port pair;
+- validates component kind, required service/process identity, action-policy compatibility, dependency references, SQL connection-string syntax, and probe-specific endpoint fields; `ApplicationEndpoint` requires an HTTP(S) URL or a complete TCP host/port pair;
 - returns an immutable configuration snapshot only when the entire document is valid. On any error, no configuration snapshot is returned.
 
 The application must start in dry-run mode unless an explicit, separately authorized operational configuration enables actions. A missing or invalid configuration must fail closed: observe/log only, with no service-control action.
@@ -125,6 +125,7 @@ One section per component. The section suffix is a stable lowercase ID and must 
 | `SqlServer` | String | conditional | SQL host or local endpoint; validated structured field, not an arbitrary connection string |
 | `SqlInstance` | String | conditional | Named SQL instance; dynamic port discovery must be verified |
 | `SqlDatabase` | String | conditional | Database whose ONLINE state is required; SELECT 1 against master alone does not prove this |
+| `SqlConnectionString` | String | conditional | Optional full Microsoft.Data.SqlClient connection string; if omitted, the Worker builds one from `SqlServer`, `SqlInstance`, and `SqlDatabase` using Windows Integrated Security |
 | `HttpUrl` | Absolute URL | conditional | Explicit HTTP(S) health endpoint for a registered HttpEndpointProbe |
 | `ExpectedHttpStatusCode` | Integer | conditional | Expected status code for the registered HTTP probe |
 | `TcpHost` | Host | conditional | Host for a registered static-port TCP probe |

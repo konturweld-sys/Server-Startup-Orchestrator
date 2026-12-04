@@ -2,6 +2,7 @@ using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Core.Persistence;
+using ServerStartupOrchestrator.Core.Tests;
 
 var tests = new (string Name, Action Run)[]
 {

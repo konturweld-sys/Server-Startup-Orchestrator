@@ -77,7 +77,22 @@ The recovery snapshot contains service/component IDs, timestamps, attempt counts
 
 Keep at least one recoverable prior valid snapshot or an equivalent atomic replacement guarantee. Retention and backup behavior will be implemented in the Windows host after its service identity and ACL design are approved.
 
-## 7. Implementation boundary
+## 7. Distinguishing controller restart from operating-system restart
+
+The Windows host must classify startup using durable evidence, not a short-uptime heuristic alone:
+
+- **Controller restart, same OS boot:** the current OS boot timestamp matches the last persisted boot timestamp. Restore incidents, attempt counts, cooldown timing, and pending intents unchanged. Reconcile each pending intent against fresh SCM and readiness observations; never replay a command.
+- **Planned OS restart:** the OS boot timestamp changed and a valid one-time planned-restart marker was durably recorded before shutdown. Consume the marker once. Preserve incident IDs, start timestamps, attempt counts, and Critical latches. Reconcile pending intents and perform fresh readiness checks after boot. A planned reboot is not proof that a component is Healthy and does not by itself close an incident.
+- **Unexpected OS restart:** the OS boot timestamp changed without a valid planned marker. Preserve all recovery accounting and Critical state, reconcile pending intents without replay, and raise an administrator-visible unexpected-reboot condition.
+- **Insufficient or contradictory evidence:** missing prior boot metadata, a marker with no subsequent boot change, invalid timestamps, or a failed state read must fail closed. Do not reset attempts or execute service-control actions; require explicit review/reconciliation.
+
+The planned marker must be a durable, one-use record with a unique ID and creation timestamp. It is not inferred from uptime duration. A short uptime may occur after an orchestrator-only restart or a recent OS boot, so uptime thresholds alone cannot reliably distinguish the two.
+
+For both planned and unexpected OS restarts, incidents are closed only after a fresh post-boot observation confirms the component and its required dependencies are Healthy. This conservative rule preserves the audit trail and avoids treating a reboot as successful recovery.
+
+Implementation requires a versioned snapshot/schema update (or an equally durable companion record) for the last observed OS boot timestamp and planned-restart marker. The Windows adapter must supply authoritative boot-time evidence. Until that contract is implemented and tested, startup classification remains a host-integration gate; the existing Core reconciler must continue to fail closed on ambiguous pending actions.
+
+## 8. Implementation boundary
 
 Implemented in Core:
 - immutable snapshot and intent models;

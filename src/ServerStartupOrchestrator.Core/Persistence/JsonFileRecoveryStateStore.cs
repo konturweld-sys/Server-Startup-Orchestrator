@@ -1,0 +1,163 @@
+using System.Text.Json;
+
+namespace ServerStartupOrchestrator.Core.Persistence;
+
+/// <summary>
+/// Platform-neutral durable JSON store. It uses a same-directory temporary
+/// file, write-through/flush, atomic replacement, and a process/file lock.
+/// Windows ACL provisioning remains the host's responsibility.
+/// </summary>
+public sealed class JsonFileRecoveryStateStore : IRecoveryStateStore
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    private readonly string _stateFilePath;
+    private readonly string _directoryPath;
+    private readonly string _lockFilePath;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public JsonFileRecoveryStateStore(string stateFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(stateFilePath))
+            throw new ArgumentException("State file path cannot be empty.", nameof(stateFilePath));
+
+        _stateFilePath = Path.GetFullPath(stateFilePath);
+        _directoryPath = Path.GetDirectoryName(_stateFilePath)
+            ?? throw new ArgumentException("State file path must include a directory.", nameof(stateFilePath));
+        _lockFilePath = _stateFilePath + ".lock";
+    }
+
+    public async ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!File.Exists(_stateFilePath))
+            return null;
+
+        return await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask SaveAsync(
+        RecoveryStateSnapshot snapshot,
+        long expectedGeneration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var validation = RecoveryStateSnapshotValidator.Validate(snapshot);
+        if (!validation.IsValid)
+            throw new RecoveryStateCorruptException(
+                "Refusing to save an invalid recovery snapshot: " + string.Join(" ", validation.Errors));
+
+        if (expectedGeneration < 0)
+            throw new ArgumentOutOfRangeException(nameof(expectedGeneration));
+
+        if (snapshot.Generation != checked(expectedGeneration + 1))
+            throw new InvalidOperationException("Snapshot generation must be exactly expectedGeneration + 1.");
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string? temporaryPath = null;
+
+        try
+        {
+            Directory.CreateDirectory(_directoryPath);
+
+            await using var processLock = new FileStream(
+                _lockFilePath,
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 1,
+                FileOptions.WriteThrough);
+
+            var current = await ReadSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var actualGeneration = current?.Generation ?? 0;
+            if (actualGeneration != expectedGeneration)
+                throw new RecoveryStateConcurrencyException(expectedGeneration, actualGeneration);
+
+            temporaryPath = Path.Combine(
+                _directoryPath,
+                $".{Path.GetFileName(_stateFilePath)}.{Guid.NewGuid():N}.tmp");
+
+            await using (var output = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 16 * 1024,
+                FileOptions.Asynchronous | FileOptions.WriteThrough))
+            {
+                await JsonSerializer.SerializeAsync(
+                    output, snapshot, SerializerOptions, cancellationToken).ConfigureAwait(false);
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                output.Flush(flushToDisk: true);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (File.Exists(_stateFilePath))
+            {
+                File.Replace(temporaryPath, _stateFilePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(temporaryPath, _stateFilePath);
+            }
+
+            temporaryPath = null;
+        }
+        finally
+        {
+            if (temporaryPath is not null && File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+
+            _gate.Release();
+        }
+    }
+
+    private async ValueTask<RecoveryStateSnapshot?> ReadSnapshotAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_stateFilePath))
+            return null;
+
+        try
+        {
+            await using var input = new FileStream(
+                _stateFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 16 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+            var snapshot = await JsonSerializer.DeserializeAsync<RecoveryStateSnapshot>(
+                input, SerializerOptions, cancellationToken).ConfigureAwait(false);
+
+            if (snapshot is null)
+                throw new RecoveryStateCorruptException("Recovery state file contains an empty JSON document.");
+
+            var validation = RecoveryStateSnapshotValidator.Validate(snapshot);
+            if (!validation.IsValid)
+                throw new RecoveryStateCorruptException(
+                    "Recovery state file failed invariant validation: " + string.Join(" ", validation.Errors));
+
+            return snapshot;
+        }
+        catch (RecoveryStateCorruptException)
+        {
+            throw;
+        }
+        catch (JsonException exception)
+        {
+            throw new RecoveryStateCorruptException("Recovery state file contains invalid JSON.", exception);
+        }
+        catch (NotSupportedException exception)
+        {
+            throw new RecoveryStateCorruptException("Recovery state file uses an unsupported serialization shape.", exception);
+        }
+    }
+}

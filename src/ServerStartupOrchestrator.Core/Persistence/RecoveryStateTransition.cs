@@ -30,7 +30,7 @@ public static class RecoveryStateTransition
         var incidents = Copy(snapshot.Incidents);
         var incident = incidents.TryGetValue(componentId, out var existing) && existing.IsOpen
             ? existing
-            : RecoveryIncidentState.StartNewIncident();
+            : RecoveryIncidentState.StartNewIncident(preparedAtUtc);
 
         var decision = RecoveryAttemptEvaluator.Evaluate(incident, policy, preparedAtUtc);
         if (decision != RecoveryAttemptDecision.Allowed)

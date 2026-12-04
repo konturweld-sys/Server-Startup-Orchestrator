@@ -56,7 +56,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 ## 7. Current implementation files
 
 - `Domain/OrchestrationObservation.cs` and `Domain/OrchestrationStateEvaluator.cs`
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (15 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (16 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`

@@ -21,6 +21,7 @@ using var host = builder.Build();
 
 if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
 {
+    await WindowsAdapterSelfTests.RunAsync();
     var hostedServices = host.Services.GetServices<IHostedService>();
     if (!hostedServices.Any(service => service is OrchestratorWorker))
         throw new InvalidOperationException("The Windows Worker Service was not registered.");

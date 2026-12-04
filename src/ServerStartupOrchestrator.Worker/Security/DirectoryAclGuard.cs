@@ -49,6 +49,49 @@ public static class DirectoryAclGuard
         }
     }
 
+    public static void ApplyAndVerifyFile(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("File ACL enforcement requires Windows.");
+
+        var fullPath = Path.GetFullPath(filePath);
+        var info = new FileInfo(fullPath);
+        if (!info.Exists)
+            throw new FileNotFoundException("The secret-bearing configuration file does not exist.", fullPath);
+
+        var currentSid = WindowsIdentity.GetCurrent().User
+            ?? throw new UnauthorizedAccessException("The service identity has no Windows SID.");
+        var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var administratorsSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            currentSid.Value, systemSid.Value, administratorsSid.Value
+        };
+
+        var security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            security.RemoveAccessRuleSpecific(rule);
+
+        security.SetAccessRule(new FileSystemAccessRule(systemSid, FileSystemRights.FullControl, AccessControlType.Allow));
+        security.SetAccessRule(new FileSystemAccessRule(administratorsSid, FileSystemRights.FullControl, AccessControlType.Allow));
+        security.SetAccessRule(new FileSystemAccessRule(currentSid, FileSystemRights.FullControl, AccessControlType.Allow));
+        info.SetAccessControl(security);
+
+        var verified = info.GetAccessControl(AccessControlSections.Access);
+        if (!verified.AreAccessRulesProtected)
+            throw new UnauthorizedAccessException($"ACL inheritance remains enabled for '{fullPath}'.");
+        foreach (FileSystemAccessRule rule in verified.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if (rule.IdentityReference is not SecurityIdentifier sid ||
+                !allowed.Contains(sid.Value) ||
+                rule.AccessControlType != AccessControlType.Allow ||
+                (rule.FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
+                throw new UnauthorizedAccessException($"Unexpected ACL entry remains on '{fullPath}'.");
+        }
+    }
+
     private static void Verify(DirectoryInfo directory, HashSet<string> allowed)
     {
         var security = directory.GetAccessControl(AccessControlSections.Access);

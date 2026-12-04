@@ -18,7 +18,7 @@
 
 `ComponentRegistryLoader` reads every `[Component.<id>]` section from the parsed INI document. It rejects unknown component keys, missing required fields, invalid component IDs, malformed or duplicate dependency/probe lists, unsupported enum values, and incompatible action policies. `StartIfStopped` is accepted only for `WindowsService`; managed processes and application endpoints remain observation-only.
 
-The loader validates probe-specific fields when a probe identifier has an explicit contract: `http-health` requires an absolute HTTP(S) `HttpUrl` and defaults the expected status to 200; `sql-query` requires `SqlServer` and `SqlDatabase`; `sql-dynamic-port` requires `SqlServer` and `SqlInstance`. Explicit `TcpHost` and `TcpPort` values must be supplied together. Other probe IDs remain logical identifiers and are not treated as executable commands.
+The loader validates probe-specific fields when a probe identifier has an explicit contract: `http-health` requires an absolute HTTP(S) `HttpUrl` and defaults the expected status to 200; `sql-query` requires `SqlServer` and `SqlDatabase`; `sql-dynamic-port` requires `SqlServer` and `SqlInstance`. Explicit `TcpHost` and `TcpPort` values must be supplied together. A component with `Kind=ApplicationEndpoint` must provide either a valid `HttpUrl` or a complete `TcpHost`/`TcpPort` pair. Other probe IDs remain logical identifiers and are not treated as executable commands.
 
 The complete required/optional dependency graph is validated before a registry is returned. The loader returns no usable component list or startup order when any validation error exists. The returned order is deterministic and prerequisite-first.
 

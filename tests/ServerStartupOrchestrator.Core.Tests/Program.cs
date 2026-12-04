@@ -83,7 +83,14 @@ var tests = new (string Name, Action Run)[]
     ("File state store rejects corrupt JSON", FileStoreRejectsCorruptJson),
     ("File state store refuses invalid snapshots", FileStoreRejectsInvalidSnapshot),
     ("Incident identity remains stable across retries and changes after closure", IncidentIdentityLifecycle),
-    ("Recovery state coordinator persists each transition before returning", CoordinatorPersistsStartLifecycle)
+    ("Recovery state coordinator persists each transition before returning", CoordinatorPersistsStartLifecycle),
+    ("Coordinator persists Issued intent before caller executes side effect", RecoveryStateCoordinatorTests.All[0].Run),
+    ("Side-effect exception leaves persisted Issued intent intact", RecoveryStateCoordinatorTests.All[1].Run),
+    ("Storage write failure prevents side effect", RecoveryStateCoordinatorTests.All[2].Run),
+    ("Generation conflict prevents side effect", RecoveryStateCoordinatorTests.All[3].Run),
+    ("Restart preserves incident identity and attempt count", RecoveryStateCoordinatorTests.All[4].Run),
+    ("Interrupted Issued action resumes observation without replay", RecoveryStateCoordinatorTests.All[5].Run),
+    ("Corrupt storage fails closed", RecoveryStateCoordinatorTests.All[6].Run)
 };
 
 var failures = new List<string>();

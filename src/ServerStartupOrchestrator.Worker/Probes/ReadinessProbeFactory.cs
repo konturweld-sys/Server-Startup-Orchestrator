@@ -31,16 +31,21 @@ public sealed class ReadinessProbeFactory(
                     var dataSource = component.SqlInstance is null
                         ? component.SqlServer!
                         : $@"{component.SqlServer}\{component.SqlInstance}";
-                    var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+                    var connectionString = component.SqlConnectionString;
+                    if (string.IsNullOrWhiteSpace(connectionString))
                     {
-                        DataSource = dataSource,
-                        InitialCatalog = component.SqlDatabase ?? "master",
-                        IntegratedSecurity = true,
-                        Encrypt = false,
-                        TrustServerCertificate = true,
-                        ConnectTimeout = 5
-                    };
-                    probes.Add(new SqlQueryProbe(connection.ConnectionString, component.SqlDatabase, id));
+                        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+                        {
+                            DataSource = dataSource,
+                            InitialCatalog = component.SqlDatabase ?? "master",
+                            IntegratedSecurity = true,
+                            Encrypt = false,
+                            TrustServerCertificate = true,
+                            ConnectTimeout = 5
+                        };
+                        connectionString = connection.ConnectionString;
+                    }
+                    probes.Add(new SqlQueryProbe(connectionString, component.SqlDatabase, id));
                     break;
                 case "http-health" when component.HttpUrl is not null:
                     probes.Add(new HttpEndpointProbe(httpClientFactory.CreateClient("readiness"),

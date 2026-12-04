@@ -30,11 +30,15 @@ public sealed class StartupReconciliationPipeline(
         CancellationToken cancellationToken)
     {
         var boot = await _boot.ReconcileAsync(systemBoot, cancellationToken).ConfigureAwait(false);
+        var bootUnresolved = boot.CommittedSnapshot is null
+            ? Array.Empty<string>()
+            : boot.CommittedSnapshot.PendingActions.Keys
+                .Concat(boot.CommittedSnapshot.Incidents.Where(pair => pair.Value.IsOpen).Select(pair => pair.Key))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
         if (!boot.IsBootStateCommitted || boot.RestartKind == RestartKind.Indeterminate ||
             boot.CommittedSnapshot is null)
         {
-            return Gate(false, false, false, boot.RestartKind,
-                boot.CommittedSnapshot?.PendingActions.Keys ?? Array.Empty<string>(), boot.DiagnosticReason);
+            return Gate(false, false, false, boot.RestartKind, bootUnresolved, boot.DiagnosticReason);
         }
 
         if (!boot.RequiresIntentReconciliation)
@@ -52,6 +56,7 @@ public sealed class StartupReconciliationPipeline(
         var unresolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var diagnostics = new List<string>();
         var expectedGeneration = initial.Generation;
+        var persistenceFailed = false;
 
         foreach (var componentId in componentIds)
         {
@@ -72,7 +77,8 @@ public sealed class StartupReconciliationPipeline(
                 continue;
             }
 
-            if (!string.Equals(fact.ComponentId, componentId, StringComparison.OrdinalIgnoreCase) ||
+            if (fact is null ||
+                !string.Equals(fact.ComponentId, componentId, StringComparison.OrdinalIgnoreCase) ||
                 fact.ObservedAtUtc.Kind != DateTimeKind.Utc ||
                 new DateTimeOffset(fact.ObservedAtUtc) < boot.CommittedSnapshot.SavedAtUtc)
             {
@@ -141,7 +147,8 @@ public sealed class StartupReconciliationPipeline(
             {
                 unresolved.Add(componentId);
                 diagnostics.Add($"{componentId}: durable reconciliation failed: {exception.Message}");
-                return Gate(true, false, false, boot.RestartKind, unresolved, string.Join(" ", diagnostics));
+                persistenceFailed = true;
+                break;
             }
         }
 
@@ -159,6 +166,9 @@ public sealed class StartupReconciliationPipeline(
                 changed = true;
             }
         }
+
+        if (persistenceFailed)
+            return Gate(true, false, false, boot.RestartKind, unresolved, string.Join(" ", diagnostics));
 
         // Read-after-write: do not open the gate based solely on in-memory transitions.
         try

@@ -24,7 +24,9 @@ public static class IniConfigurationLoader
             [
                 "Enabled", "NotifyOnLoadDeferral", "EncryptedBotToken", "AdminChatId",
                 "RequestTimeoutSeconds", "DeliveryAttempts", "RetryIntervalSeconds", "QueueDirectory",
-                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity",\n                "EnableInteractiveCommands", "AllowedUserIds", "CommandRateLimitSeconds",\n                "MaxCommandAgeSeconds", "MaxRebootMarkerMinutes"
+                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity",
+                "EnableInteractiveCommands", "AllowedUserIds", "CommandRateLimitSeconds",
+                "MaxCommandAgeSeconds", "MaxRebootMarkerMinutes"
             ],
             ["Logging"] =
             [

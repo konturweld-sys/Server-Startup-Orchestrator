@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core and all 91 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, ambiguous side-effect handling, storage failures, generation conflicts, restart restoration, and deterministic OS restart classification. The schema-v2 boot baseline/marker integration and boot reconciliation coordinator are implemented; development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** Core and all 110 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including coordinator write-ahead ordering, boot-state atomicity, startup intent reconciliation, dependency gating, storage failures, and generation conflicts. The schema-v2 boot baseline/marker integration, boot reconciliation coordinator, and `StartupReconciliationPipeline` are implemented; development-workstation verification remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 

@@ -84,7 +84,7 @@ public sealed class OrchestratorRuntimeLoop(
                 if (snapshot is not null)
                 {
                     var result = await _scheduler.ScheduleAsync(
-                        new SchedulingCycleContext(gate, _configuration.Components, observations,
+                        new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
                             snapshot, _clock.UtcNow.ToUniversalTime()),
                         cancellationToken).ConfigureAwait(false);
                     PublishSchedulingEvents(result, snapshot);
@@ -151,6 +151,10 @@ public sealed class OrchestratorRuntimeLoop(
             {
                 return UnknownFact(component.Id, "Observer returned an invalid component identity or timestamp.");
             }
+
+            var age = _clock.UtcNow - new DateTimeOffset(fact.ObservedAtUtc);
+            if (age < TimeSpan.Zero || age > timeout)
+                return UnknownFact(component.Id, "Observer returned a future-dated or stale readiness fact.");
             return fact;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -200,16 +204,36 @@ public sealed class OrchestratorRuntimeLoop(
         };
     }
 
+    private StartupGateState GetExecutionGate(StartupGateState gate)
+    {
+        if (!_configuration.General.Enabled)
+            return gate with { CanExecuteScmCommands = false, SummaryReason = "Orchestrator is disabled by configuration." };
+        if (_configuration.General.DryRun || !_configuration.General.ActionsEnabled)
+            return gate with
+            {
+                CanExecuteScmCommands = false,
+                SummaryReason = "SCM commands are disabled by configuration (DryRun=true or ActionsEnabled=false)."
+            };
+        return gate;
+    }
+
     private void PublishGateEvent(StartupGateState gate)
     {
-        var state = gate.CanExecuteScmCommands ? "Open" :
-            gate.RestartKind == RestartKind.Indeterminate ? "Indeterminate" : "Closed";
-        var severity = gate.CanExecuteScmCommands ? OrchestratorEventSeverity.Information :
-            gate.RestartKind == RestartKind.Indeterminate ? OrchestratorEventSeverity.Critical :
-            OrchestratorEventSeverity.Warning;
+        var effective = GetExecutionGate(gate);
+        var state = effective.CanExecuteScmCommands ? "Open" :
+            effective.RestartKind == RestartKind.Indeterminate ? "Indeterminate" : "Closed";
+        var storageFailure = effective.SummaryReason.Contains("durable", StringComparison.OrdinalIgnoreCase) ||
+            effective.SummaryReason.Contains("storage", StringComparison.OrdinalIgnoreCase) ||
+            effective.SummaryReason.Contains("corrupt", StringComparison.OrdinalIgnoreCase) ||
+            effective.SummaryReason.Contains("persistence", StringComparison.OrdinalIgnoreCase);
+        var severity = storageFailure || effective.RestartKind == RestartKind.Indeterminate
+            ? OrchestratorEventSeverity.Critical
+            : effective.CanExecuteScmCommands ? OrchestratorEventSeverity.Information
+            : OrchestratorEventSeverity.Warning;
+        var eventCode = storageFailure ? "StartupGateStorageFailure" : "StartupGateChanged";
         _notifications.TryEnqueue(new OrchestratorEvent(
             Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), "startup-gate", null,
-            "StartupGateChanged", state, gate.SummaryReason, severity));
+            eventCode, state, effective.SummaryReason, severity));
     }
 
     private void PublishSchedulingEvents(SchedulingCycleResult result, RecoveryStateSnapshot snapshot)

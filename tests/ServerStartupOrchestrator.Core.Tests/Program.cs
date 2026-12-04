@@ -45,6 +45,7 @@ var tests = new (string Name, Action Run)[]
     ("INI parser rejects empty keys", IniParserRejectsEmptyKey),
     ("INI parser preserves internal spaces and equals signs in values", IniParserPreservesValueContent),
     ("Valid INI creates a complete immutable configuration", ValidIniCreatesConfiguration),
+    ("IniParser handles Windows CRLF line endings identically to LF", IniParserHandlesWindowsCrLfLineEndings),
     ("Malformed INI returns a validation error without throwing", MalformedIniFailsClosed),
     ("Unknown global section is rejected", UnknownGlobalSectionIsRejected),
     ("Unknown global key is rejected", UnknownGlobalKeyIsRejected),
@@ -1192,7 +1193,18 @@ ProbeSet=service-running,http-health
 HttpUrl=http://127.0.0.1:3000/api/healthz
 ExpectedHttpStatusCode=200
 ActionPolicy=ObserveOnly
-""";
+""".Replace("\r\n", "\n");
+
+static void IniParserHandlesWindowsCrLfLineEndings()
+{
+    var lf = IniConfigurationLoader.Load(ValidIni());
+    var crlf = IniConfigurationLoader.Load(ValidIni().Replace("\n", "\r\n"));
+
+    Equal(true, lf.IsValid);
+    Equal(true, crlf.IsValid);
+    Equal(System.Text.Json.JsonSerializer.Serialize(lf.Configuration),
+        System.Text.Json.JsonSerializer.Serialize(crlf.Configuration));
+}
 
 static void InconsistentRetryStateFailsClosed()
 {

@@ -23,7 +23,7 @@ internal static class WindowsOutboxSelfTests
         using var temp = new TemporaryDirectory();
         var store = new FileSystemOutboxStore(temp.Path, maximumFiles: 10);
         var first = Event("first", OrchestratorEventSeverity.Information, "first");
-        var second = Event("second", OrchestratorEventSeverity.Warning, "Password=super secret; Pwd=other-secret");
+        var second = Event("second", OrchestratorEventSeverity.Warning, "Password=super secret; Pwd=other-secret; SqlConnectionString=Server=localhost;Password={semi;colon secret}");
         var third = Event("third", OrchestratorEventSeverity.Critical,
             "BotToken=123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk");
 
@@ -37,7 +37,7 @@ internal static class WindowsOutboxSelfTests
         var files = Directory.GetFiles(temp.Path, "*.json");
         var allJson = string.Join("\n", files.Select(File.ReadAllText));
         if (allJson.Contains("super secret", StringComparison.Ordinal) ||
-            allJson.Contains("other-secret", StringComparison.Ordinal) ||
+            allJson.Contains("other-secret", StringComparison.Ordinal) ||\n            allJson.Contains("semi;colon secret", StringComparison.Ordinal) ||
             allJson.Contains("123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk", StringComparison.Ordinal))
             throw new InvalidOperationException("A diagnostic secret was written to the Outbox.");
 
@@ -133,6 +133,7 @@ internal static class WindowsOutboxSelfTests
         {
             using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await sender.StopAsync(stopTimeout.Token).ConfigureAwait(false);
+            sender.Dispose();
         }
     }
 

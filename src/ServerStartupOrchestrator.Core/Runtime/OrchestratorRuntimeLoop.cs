@@ -72,7 +72,7 @@ public sealed class OrchestratorRuntimeLoop(
                 }
                 else if (gate.UnresolvedComponentIds.Count > 0)
                 {
-                    gate = await _startup.ReconcileOutstandingAsync(gate, cancellationToken).ConfigureAwait(false);
+                    gate = await _startup.ReconcileOutstandingAsync(gate, observations, cancellationToken).ConfigureAwait(false);
                     PublishGateEvent(gate);
                 }
 

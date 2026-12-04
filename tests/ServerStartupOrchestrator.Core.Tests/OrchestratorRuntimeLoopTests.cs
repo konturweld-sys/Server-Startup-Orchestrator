@@ -22,7 +22,8 @@ internal static class OrchestratorRuntimeLoopTests
         ("Storage corruption during watchdog closes SCM gate and emits Critical event", StorageCorruptionClosesGate),
         ("Notification deduplicator suppresses repeats until cooldown or state change", NotificationDeduplicates),
         ("Slow notification sink never blocks the watchdog producer", SlowSinkDoesNotBlockProducer),
-        ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", CancellationPreservesPreparedState)
+        ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", CancellationPreservesPreparedState),
+        ("Runtime reconciles issued-but-stopped action on next tick without blind retry", IssuedStoppedActionReconcilesNextTick)
     ];
 
     private static void StartupThenPeriodicWatchdog()
@@ -191,6 +192,32 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(1, store.Snapshot!.PendingActions.Count);
         Equal(RecoveryActionPhase.Prepared, store.Snapshot.PendingActions["service"].Phase);
         Equal(true, RecoveryStateSnapshotValidator.Validate(store.Snapshot).IsValid);
+    }
+
+    private static void IssuedStoppedActionReconcilesNextTick()
+    {
+        var clock = new FakeClock(InitialNow, cancelAfterDelayCount: 2);
+        var baseline = new BootBaselineState("boot-A", BootTime, InitialNow.AddMinutes(-5), 1);
+        var store = new MemoryStore(new RecoveryStateSnapshot(2, 1, InitialNow.AddMinutes(-1),
+            new Dictionary<string, RecoveryIncidentState>(),
+            new Dictionary<string, RecoveryActionIntent>(), baseline));
+        var observer = new DelegateObserver((id, _) =>
+            Task.FromResult(Fact(id, ServiceStatus.Stopped, ReadinessStatus.Unknown, clock.UtcNow)));
+        var commands = new FakeCommands();
+        var runtime = Runtime(Config([Component("service")]), store, observer,
+            new FakeBoot(Boot(clock.UtcNow)), new FakeLoad(clock), commands,
+            Dispatcher(new RecordingSink()), clock);
+
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        runtime.RunAsync(stop.Token).GetAwaiter().GetResult();
+
+        Equal(1, commands.StartCount);
+        Equal(0, store.Snapshot!.PendingActions.Count);
+        Equal(1, store.Snapshot.Incidents["service"].AttemptsIssued);
+        Equal(true, store.Snapshot.Incidents["service"].IsOpen);
+        Equal(RecoveryActionResolution.FailedAfterIssue,
+            store.Snapshot.Incidents["service"].LastActionResolution);
     }
 
     private static OrchestratorRuntimeLoop Runtime(

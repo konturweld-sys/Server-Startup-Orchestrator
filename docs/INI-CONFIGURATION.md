@@ -34,6 +34,12 @@ The application must start in dry-run mode unless an explicit, separately author
 | `DryRun` | Boolean | `true` | Observe and report; never issue service-control actions |
 | `ActionsEnabled` | Boolean | `false` | Global action gate; must remain false until separately authorized |
 | `MonitoringIntervalSeconds` | Integer | `30` | Delay between monitoring cycles; allowed 10–300 |
+| `InitialStabilizationSeconds` | Integer | `30` | Initial delay before startup scheduling; allowed 0–600 |
+| `LoadSampleIntervalSeconds` | Integer | `1` | Interval between host-load samples; allowed 1–10 |
+| `LoadStabilityWindowSeconds` | Integer | `10` | Consecutive stable sample window; allowed 3–60 |
+| `MaxLoadWaitSeconds` | Integer | `180` | Maximum wait for acceptable load per scheduling attempt; allowed 10–1800 |
+| `CpuThresholdPercent` | Decimal | `45` | Provisional CPU scheduling threshold; allowed 1–100 |
+| `DiskQueueThreshold` | Decimal | `2.0` | Provisional disk queue scheduling threshold; must be positive and bounded |
 | `ServiceStartTimeoutSeconds` | Integer | `120` | Maximum wait for SCM to report a service as running; allowed 5–300 |
 | `ApplicationReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
 | `RecoveryAttempts` | Integer | `3` | Maximum failed action attempts per incident; allowed 1–5 |
@@ -93,6 +99,8 @@ One section per component. The section suffix is a stable lowercase ID and must 
 | `StartTimeoutSeconds` | Integer | no | Component-specific override |
 | `ReadinessTimeoutSeconds` | Integer | no | Component-specific override |
 
+Load-gate settings are scheduling hints and do not affect component readiness. Unknown load is not zero. If load remains high or unknown through `MaxLoadWaitSeconds`, the candidate is deferred for that scheduling attempt; the timeout does not authorize a forced start.
+
 No per-component setting may override the global `DryRun=true` or `ActionsEnabled=false` safety gates. This contract intentionally has no `RestartIfDegraded`, `Stop`, or `KillProcess` action.
 
 ## 3. Validation and safety rules
@@ -117,6 +125,12 @@ Enabled=true
 DryRun=true
 ActionsEnabled=false
 MonitoringIntervalSeconds=30
+InitialStabilizationSeconds=30
+LoadSampleIntervalSeconds=1
+LoadStabilityWindowSeconds=10
+MaxLoadWaitSeconds=180
+CpuThresholdPercent=45
+DiskQueueThreshold=2.0
 ServiceStartTimeoutSeconds=120
 ApplicationReadinessTimeoutSeconds=120
 RecoveryAttempts=3

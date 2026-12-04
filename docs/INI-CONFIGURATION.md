@@ -84,7 +84,8 @@ Maintenance is an action-suppression gate. Read-only probes may continue. Do not
 | `Enabled` | Boolean | `false` | Enables notification delivery |
 | `NotifyOnLoadDeferral` | Boolean | `true` | Queue a Telegram notification when a start candidate is deferred by high or Unknown host load |
 | `EncryptedBotToken` | String | empty | DPAPI ciphertext only; never plaintext |
-| `AdminChatId` | Integer | empty | Numeric Telegram chat identifier; validate before enabling |\n| `EnableInteractiveCommands` | Boolean | `false` | Enables read-only and reboot-marker commands through Telegram Long Polling; requires `Enabled=true` |\n| `AllowedUserIds` | List | empty | Optional comma-separated positive Telegram user IDs; when non-empty, only these users are accepted in the admin chat |\n| `CommandRateLimitSeconds` | Integer | `3` | Minimum interval between accepted commands per admin chat; allowed 1–3600 |\n| `MaxCommandAgeSeconds` | Integer | `60` | Reject messages sent before orchestrator start minus this age; allowed 1–3600 |\n| `MaxRebootMarkerMinutes` | Integer | `120` | Maximum duration accepted by `/plan-reboot`; allowed 1–1440 |
+| `AdminChatId` | Integer | empty | Numeric Telegram chat identifier; validate before enabling |
+| `EnableInteractiveCommands` | Boolean | `false` | Enables read-only and reboot-marker commands through Telegram Long Polling; requires `Enabled=true` |\n| `AllowedUserIds` | List | empty | Optional comma-separated positive Telegram user IDs; when non-empty, only these users are accepted in the admin chat |\n| `CommandRateLimitSeconds` | Integer | `3` | Minimum interval between accepted commands per admin chat; allowed 1–3600 |\n| `MaxCommandAgeSeconds` | Integer | `60` | Reject messages sent before orchestrator start minus this age; allowed 1–3600 |\n| `MaxRebootMarkerMinutes` | Integer | `120` | Maximum duration accepted by `/plan-reboot`; allowed 1–1440 |
 | `RequestTimeoutSeconds` | Integer | `8` | Per-request timeout; allowed 2–30 |
 | `DeliveryAttempts` | Integer | `3` | Attempts per dispatch window; allowed 1–10 |
 | `RetryIntervalSeconds` | Integer | `60` | Delay before retrying queued delivery; allowed 10–3600 |
@@ -179,6 +180,11 @@ ComponentIds=
 Enabled=false
 EncryptedBotToken=
 AdminChatId=
+EnableInteractiveCommands=false
+AllowedUserIds=
+CommandRateLimitSeconds=3
+MaxCommandAgeSeconds=60
+MaxRebootMarkerMinutes=120
 RequestTimeoutSeconds=8
 DeliveryAttempts=3
 RetryIntervalSeconds=60

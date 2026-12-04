@@ -95,7 +95,22 @@ For both planned and unexpected OS restarts, incidents are closed only after a f
 
 Core now stores `BootBaseline`, `ActiveRebootMarker`, and `LastBootSession` in the same schema-v2 `RecoveryStateSnapshot` as incidents and pending actions. `BootReconciliationCoordinator` commits marker consumption and baseline replacement in one generation-checked write. A v1 snapshot is migrated in memory to v2 while preserving generation, incidents, and pending intents; the next boot reconciliation commits the baseline. A definite NotFound establishes generation one and blocks immediate SCM commands. Corrupt or inaccessible storage fails closed. The Windows adapter must still supply authoritative boot-time evidence.
 
-## 8. Implementation boundary
+## 8. Startup reconciliation pipeline
+
+`StartupReconciliationPipeline` composes `BootReconciliationCoordinator`, `RecoveryStateCoordinator`, and the read-only `IComponentFactObserver`. It performs no SCM operations. The observer supplies a UTC-timestamped `ComponentObservedFact`; Unknown facts, running-but-NotReady services, transitional SCM states, observation errors, storage errors, and generation conflicts keep the affected node gated.
+
+| Persisted state | Observed fact | Durable transition |
+|---|---|---|
+| Prepared or Issued | Running + Ready | Remove intent, close incident, persist `ConfirmedExecuted` |
+| Prepared | Running + NotReady | Retain intent as `ConfirmedRunningAwaitingReadiness`; keep node gated |
+| Issued | Running + NotReady | Retain issued-attempt accounting and mark `ConfirmedRunningAwaitingReadiness`; keep node gated |
+| Prepared | Stopped | Remove intent as `UnconfirmedAborted`; preserve open incident and zero attempt count |
+| Issued | Stopped | Complete counted attempt as `FailedAfterIssue`; preserve Critical latch when limit is exhausted |
+| Any unresolved intent or active incident | Unknown/ambiguous | No state transition; keep node and transitive dependents gated |
+
+The pipeline performs a final read-after-write validation before opening the gate. A stopped component with no pending intent is considered reconciled and remains eligible for the ordinary recovery scheduler; a Critical incident remains open and observable. `StartupGateState.CanExecuteScmCommands` is permission for a later scheduler phase, not an SCM operation performed by this pipeline.
+
+## 9. Implementation boundary
 
 Implemented in Core:
 - immutable snapshot and intent models;
@@ -113,12 +128,14 @@ Implemented in Core:
 - schema-v2 boot baseline, one-time marker, and last boot-session state in the unified recovery snapshot;
 - deterministic v1-to-v2 migration preserving component recovery data;
 - typed load outcomes distinguishing Found, NotFound, Corrupted, and StorageError;
-- boot reconciliation with one atomic generation-checked commit and separate intent-reconciliation/SCM gates.
+- boot reconciliation with one atomic generation-checked commit and separate intent-reconciliation/SCM gates;
+- `StartupReconciliationPipeline`, read-only component fact observation, durable outcomes for ConfirmedExecuted/UnconfirmedAborted/FailedAfterIssue, and transitive dependency gate propagation;
+- final read-after-write verification before the startup gate can open.
 
 Still pending:
 - Windows service identity and restrictive state-directory/file ACL provisioning;
 - schema migration policy and operational backup/retention configuration;
-- integration of store transitions with the future SCM adapter;
+- Windows read-only component observer implementation and integration of the post-gate scheduler with the future SCM adapter;
 - operational tests for process termination at every transaction boundary.
 
 No service is started or modified by these Core contracts.

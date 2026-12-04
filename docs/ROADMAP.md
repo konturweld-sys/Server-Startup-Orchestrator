@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 0 — repository and design baseline, including component state machine, INI contract, component registry, and uniform readiness-probe contract.
+**Current stage:** 0 — repository and design baseline, including component state machine, INI contract, component registry, readiness-probe contract, and load-aware startup scheduling.
 
 ## Stage 0 — Repository and design baseline
 
@@ -12,6 +12,7 @@
 - [x] Create a sample INI with dry-run enabled and all service-control actions disabled.
 - [x] Inventory monitored components, known probes, and evidence-backed dependency edges.
 - [x] Define uniform readiness probe result semantics, timeout/cancellation, aggregation, freshness, and security boundaries.
+- [x] Define load-aware startup scheduling, nullable host metrics, stable-window gating, and safe deferral behavior.
 - [x] Separate development workstation requirements from production runtime/deployment requirements.
 - [ ] Verify the development workstation's Visual Studio version and .NET 10 SDK.
 - [ ] Select and record the exact .NET SDK patch version; then pin it in `global.json`.
@@ -37,6 +38,7 @@
 - [ ] Implement Windows service state inspection.
 - [ ] Implement the uniform asynchronous probe contract, bounded scheduler, cancellation, freshness, and aggregation.
 - [ ] Implement process and TCP probes.
+- [ ] Implement read-only CPU/disk load sampling and stable-window scheduling gate.
 - [ ] Implement SQL readiness probes for both SQL instances.
 - [ ] Implement RabbitMQ readiness probe.
 - [ ] Implement 1C process/port probes.

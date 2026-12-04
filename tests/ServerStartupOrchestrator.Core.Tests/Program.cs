@@ -104,7 +104,8 @@ var tests = new (string Name, Action Run)[]
     ("Boot-state write failure blocks SCM", BootReconciliationCoordinatorTests.All[2].Run),
     ("Indeterminate boot evidence does not overwrite state", BootReconciliationCoordinatorTests.All[3].Run),
     ("Pending intents require reconciliation before SCM", BootReconciliationCoordinatorTests.All[4].Run),
-    ("Orchestrator-only restart preserves future reboot marker", BootReconciliationCoordinatorTests.All[5].Run)
+    ("Orchestrator-only restart preserves future reboot marker", BootReconciliationCoordinatorTests.All[5].Run),
+    ("Schema v1 migrates to v2 without changing generation", BootReconciliationCoordinatorTests.All[6].Run)
 };
 
 var failures = new List<string>();

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** Stage 5.2 — Core is complete; the Worker now has Windows boot evidence and performance-load adapters. CI run 47329722302 passed both Linux Core assertions and the Windows build plus adapter smoke tests. Windows service control, readiness probes, durable outbox, runtime composition, and production validation remain outstanding.
+**Current stage:** Stage 5.3 — Core and the Windows service/observation adapter layer are implemented. CI run 47332182713 passed Linux Core assertions and Windows Worker build plus service/probe smoke tests. Durable outbox, full runtime composition, least-privilege service setup, and production validation remain outstanding.
 
 ## Stage 0 — Repository and design baseline
 
@@ -86,16 +86,16 @@
 
 - [x] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows` with Core project reference and Windows Service host registration.
 - [x] Implement reliable Windows boot identity/time provider using `GetTickCount64` cross-checked against the latest `Kernel-General` Event ID 12; missing, inaccessible, stale, or contradictory evidence returns `IsReliable = false`.
-- [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.
-- [ ] Implement the Windows read-only component fact observer and readiness aggregation adapter.
+- [x] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode; Start allowlist includes only configured WindowsService + StartIfStopped components.
+- [x] Implement the Windows read-only component fact observer and readiness aggregation adapter with a shared per-component timeout.
 - [ ] Implement the Windows durable recovery-state store adapter with restrictive directory/file ACLs.
 - [ ] Provision the least-privilege service identity and integrate the post-gate scheduler with SCM.
 - [x] Implement read-only Processor Information and PhysicalDisk load sampler with one-second counter warm-up, bounded sample history, disposal/recreation after failures, and Unknown fallback.
-- [ ] Implement bounded SQL, process, TCP, and HTTP readiness probes.
+- [x] Implement bounded SQL, process, process-owned TCP port correlation, static TCP, HTTP, and ServiceRunningOnly readiness probes; unsupported probe IDs remain Unknown.
 - [ ] Implement Telegram sink and background notification dispatcher host.
 - [ ] Wire DI, configuration, structured logging, maintenance mode, and Windows Service lifetime.
 
-**Acceptance:** Windows CI run 47329722302 builds Worker with zero warnings/errors and passes `--smoke-test`; deterministic smoke assertions cover reliable/missing/contradictory boot evidence, first-sample warm-up, counter exception disposal, Unknown output, and recovery warm-up. Production deployment remains unauthorized.
+**Acceptance:** Windows CI run 47332182713 builds Worker with zero warnings/errors and passes `--smoke-test`; checks include read-only EventLog service observation, nonexistent service -> Unknown, ObserveOnly/no-ServiceName Start rejection, ambiguous Start timeout, and local TCP/HTTP/process probes. Core CI also passes. Production deployment remains unauthorized.
 
 ## Stage 6 — Operational validation
 

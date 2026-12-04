@@ -61,7 +61,8 @@ var tests = new (string Name, Action Run)[]
     ("Registry rejects empty dependency list entries", RegistryRejectsEmptyDependencyEntry),
     ("Registry rejects numeric enum values", RegistryRejectsNumericEnum),
     ("Maintenance rejects duplicate component IDs", MaintenanceRejectsDuplicateComponentIds),
-    ("Application endpoint requires a concrete health endpoint", ApplicationEndpointRequiresEndpoint)
+    ("Application endpoint requires a concrete health endpoint", ApplicationEndpointRequiresEndpoint),
+    ("Committed sample INI passes full semantic validation", SampleIniPassesSemanticValidation)
 };
 
 var failures = new List<string>();
@@ -593,6 +594,16 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void SampleIniPassesSemanticValidation()
+{
+    var path = Path.Combine(AppContext.BaseDirectory, "ServerStartupOrchestrator.example.ini");
+    var result = IniConfigurationLoader.Load(File.ReadAllText(path));
+
+    Equal(true, result.IsValid);
+    Equal(11, result.Configuration!.Components.Count);
+    Equal("sql-default", result.Configuration.ComponentStartupOrder[0]);
 }
 
 static void ApplicationEndpointRequiresEndpoint()

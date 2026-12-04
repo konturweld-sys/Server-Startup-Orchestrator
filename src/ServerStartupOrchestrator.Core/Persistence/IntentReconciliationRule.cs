@@ -11,7 +11,8 @@ public static class IntentReconciliationRule
     {
         ArgumentNullException.ThrowIfNull(fact);
 
-        if (fact.ServiceStatus == ServiceStatus.Unknown ||
+        if (!Enum.IsDefined(fact.ServiceStatus) || !Enum.IsDefined(fact.Readiness) ||
+            fact.ServiceStatus == ServiceStatus.Unknown ||
             fact.ServiceStatus == ServiceStatus.Running && fact.Readiness == ReadinessStatus.Unknown)
             return IntentReconciliationDecision.ReconciliationIncomplete;
 

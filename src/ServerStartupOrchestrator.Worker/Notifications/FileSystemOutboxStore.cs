@@ -1,0 +1,224 @@
+using System.Text.Json;
+using ServerStartupOrchestrator.Core.Notifications;
+
+namespace ServerStartupOrchestrator.Worker.Notifications;
+
+/// <summary>
+/// Durable, FIFO JSON outbox. Critical records are never evicted to satisfy the
+/// soft capacity limit; when all queued records are Critical, the limit may be exceeded.
+/// </summary>
+public sealed class FileSystemOutboxStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = false
+    };
+
+    private readonly string _directory;
+    private readonly string _corruptedDirectory;
+    private readonly int _maximumFiles;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public FileSystemOutboxStore(string directory, int maximumFiles = 2000)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (maximumFiles < 1)
+            throw new ArgumentOutOfRangeException(nameof(maximumFiles));
+
+        _directory = Path.GetFullPath(directory);
+        _corruptedDirectory = Path.Combine(_directory, "Corrupted");
+        _maximumFiles = maximumFiles;
+    }
+
+    public string DirectoryPath => _directory;
+
+    public async ValueTask EnqueueAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var safeEvent = item with { Reason = DiagnosticSecretRedactor.Redact(item.Reason) };
+        var envelope = new OutboxEnvelope(1, safeEvent, DateTimeOffset.UtcNow);
+        var timestamp = safeEvent.OccurredAtUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'",
+            System.Globalization.CultureInfo.InvariantCulture);
+        var fileName = $"{timestamp}_{safeEvent.EventId:N}.json";
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string? temporaryPath = null;
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false);
+
+            var targetPath = Path.Combine(_directory, fileName);
+            temporaryPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
+            await using (var output = new FileStream(
+                temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                16 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough))
+            {
+                await JsonSerializer.SerializeAsync(output, envelope, JsonOptions, cancellationToken)
+                    .ConfigureAwait(false);
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                output.Flush(flushToDisk: true);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, targetPath, overwrite: false);
+            temporaryPath = null;
+        }
+        finally
+        {
+            try
+            {
+                if (temporaryPath is not null && File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    /// <summary>Returns the oldest valid event, quarantining malformed JSON rather than blocking FIFO.</summary>
+    public async ValueTask<OutboxRecord?> ReadOldestAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!Directory.Exists(_directory))
+                return null;
+
+            foreach (var path in GetQueueFiles())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.Read, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
+                        envelope.Event.EventId == Guid.Empty)
+                        throw new JsonException("Outbox record has an invalid envelope.");
+                    return new OutboxRecord(Path.GetFileName(path), envelope.Event, envelope.EnqueuedAtUtc);
+                }
+                catch (JsonException)
+                {
+                    Quarantine(path);
+                }
+                catch (NotSupportedException)
+                {
+                    Quarantine(path);
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Deletes a record only after its delivery has been positively acknowledged.</summary>
+    public async ValueTask AcknowledgeDeliveredAsync(string fileName, CancellationToken cancellationToken)
+    {
+        ValidateFileName(fileName);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var path = Path.Combine(_directory, fileName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async ValueTask<int> CountAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return Directory.Exists(_directory) ? GetQueueFiles().Length : 0; }
+        finally { _gate.Release(); }
+    }
+
+    private async ValueTask EnforceCapacityAsync(
+        OrchestratorEventSeverity incomingSeverity, CancellationToken cancellationToken)
+    {
+        var files = GetQueueFiles();
+        while (files.Length >= _maximumFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string? victim = null;
+            foreach (var path in files)
+            {
+                try
+                {
+                    await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    if (envelope?.Event.Severity != OrchestratorEventSeverity.Critical)
+                    {
+                        victim = path;
+                        break;
+                    }
+                }
+                catch (JsonException)
+                {
+                    victim = path;
+                    break;
+                }
+                catch (NotSupportedException)
+                {
+                    victim = path;
+                    break;
+                }
+            }
+
+            if (victim is null)
+            {
+                // Critical records are durable and take precedence over the soft cap.
+                if (incomingSeverity == OrchestratorEventSeverity.Critical)
+                    return;
+                throw new OutboxCapacityException(
+                    "Outbox is full of Critical events; a lower-severity event was rejected.");
+            }
+
+            File.Delete(victim);
+            files = GetQueueFiles();
+        }
+    }
+
+    private string[] GetQueueFiles() => Directory.Exists(_directory)
+        ? Directory.GetFiles(_directory, "*.json", SearchOption.TopDirectoryOnly)
+            .OrderBy(Path.GetFileName, StringComparer.Ordinal)
+            .ToArray()
+        : [];
+
+    private void Quarantine(string sourcePath)
+    {
+        Directory.CreateDirectory(_corruptedDirectory);
+        var target = Path.Combine(_corruptedDirectory,
+            $"{Path.GetFileNameWithoutExtension(sourcePath)}_{Guid.NewGuid():N}.corrupt");
+        File.Move(sourcePath, target, overwrite: false);
+    }
+
+    private static void ValidateFileName(string fileName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        if (!string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+            !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Outbox acknowledgement must use a queue JSON file name.", nameof(fileName));
+    }
+
+    private sealed record OutboxEnvelope(int SchemaVersion, OrchestratorEvent Event, DateTimeOffset EnqueuedAtUtc);
+}
+
+public sealed record OutboxRecord(string FileName, OrchestratorEvent Event, DateTimeOffset EnqueuedAtUtc);
+
+public sealed class OutboxCapacityException(string message) : IOException(message);

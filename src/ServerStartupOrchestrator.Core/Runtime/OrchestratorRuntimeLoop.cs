@@ -199,7 +199,8 @@ public sealed class OrchestratorRuntimeLoop(
             var service = fact?.ServiceStatus ?? ServiceStatus.Unknown;
             var readiness = fact?.Readiness ?? ReadinessStatus.Unknown;
             ScheduledComponentResult? scheduled = null;
-            schedulingResult?.Components.TryGetValue(component.Id, out scheduled);
+            if (schedulingResult is not null)
+                schedulingResult.Components.TryGetValue(component.Id, out scheduled);
             var orchestration = scheduled?.Status switch
             {
                 ScheduledComponentStatus.Healthy => OrchestrationState.Healthy,

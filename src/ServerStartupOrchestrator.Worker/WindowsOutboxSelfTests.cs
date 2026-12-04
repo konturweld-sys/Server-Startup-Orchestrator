@@ -1,5 +1,7 @@
 using System.Net;
-using Microsoft.Extensions.DependencyInjection;\nusing Microsoft.Extensions.Logging;\nusing Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ServerStartupOrchestrator.Core.Notifications;
 using ServerStartupOrchestrator.Worker.Notifications;
 
@@ -12,7 +14,8 @@ internal static class WindowsOutboxSelfTests
         await VerifyDurableFifoAndRedactionAsync().ConfigureAwait(false);
         await VerifyCriticalCapacityPriorityAsync().ConfigureAwait(false);
         await VerifyCorruptRecordQuarantineAsync().ConfigureAwait(false);
-        await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);\n        await VerifyWorkerRuntimeCompositionAsync(services, loggerFactory).ConfigureAwait(false);
+        await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);
+        await VerifyWorkerRuntimeCompositionAsync(services, loggerFactory).ConfigureAwait(false);
     }
 
     private static async Task VerifyDurableFifoAndRedactionAsync()

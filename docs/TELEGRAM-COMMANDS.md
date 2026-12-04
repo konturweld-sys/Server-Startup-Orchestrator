@@ -67,4 +67,4 @@ The bot token remains DPAPI-protected in `EncryptedBotToken`; no plaintext `BotT
 
 Core tests cover unauthorized requests, stale messages, per-chat rate limiting, snapshot-only status, reboot-marker Generation increment, missing boot baseline, idempotent cancellation, and HTML-safe incident output.
 
-Worker verification must build the Windows target and run `--smoke-test` without a real Telegram network call. CI remains the acceptance gate before this stage is considered complete.
+Worker verification must build the Windows target and run `--smoke-test` without a real Telegram network call. GitHub Actions run [47347620218](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47347620218) passed: 135/135 Core assertions, Windows Worker build with 0 warnings/0 errors, and the network-free Worker smoke-test.

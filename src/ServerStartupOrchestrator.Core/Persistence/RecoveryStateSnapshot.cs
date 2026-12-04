@@ -9,14 +9,17 @@ namespace ServerStartupOrchestrator.Core.Persistence;
 /// </summary>
 public sealed class RecoveryStateSnapshot
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public RecoveryStateSnapshot(
         int schemaVersion,
         long generation,
         DateTimeOffset savedAtUtc,
         IReadOnlyDictionary<string, RecoveryIncidentState> incidents,
-        IReadOnlyDictionary<string, RecoveryActionIntent> pendingActions)
+        IReadOnlyDictionary<string, RecoveryActionIntent> pendingActions,
+        BootBaselineState? bootBaseline = null,
+        PlannedRebootMarker? activeRebootMarker = null,
+        OsBootSessionState? lastBootSession = null)
     {
         ArgumentNullException.ThrowIfNull(incidents);
         ArgumentNullException.ThrowIfNull(pendingActions);
@@ -28,6 +31,9 @@ public sealed class RecoveryStateSnapshot
             new Dictionary<string, RecoveryIncidentState>(incidents, StringComparer.OrdinalIgnoreCase));
         PendingActions = new ReadOnlyDictionary<string, RecoveryActionIntent>(
             new Dictionary<string, RecoveryActionIntent>(pendingActions, StringComparer.OrdinalIgnoreCase));
+        BootBaseline = bootBaseline;
+        ActiveRebootMarker = activeRebootMarker;
+        LastBootSession = lastBootSession;
     }
 
     public int SchemaVersion { get; }
@@ -39,6 +45,12 @@ public sealed class RecoveryStateSnapshot
     public IReadOnlyDictionary<string, RecoveryIncidentState> Incidents { get; }
 
     public IReadOnlyDictionary<string, RecoveryActionIntent> PendingActions { get; }
+
+    public BootBaselineState? BootBaseline { get; }
+
+    public PlannedRebootMarker? ActiveRebootMarker { get; }
+
+    public OsBootSessionState? LastBootSession { get; }
 
     public static RecoveryStateSnapshot Empty(DateTimeOffset savedAtUtc) =>
         new(
@@ -57,5 +69,15 @@ public sealed class RecoveryStateSnapshot
             checked(Generation + 1),
             savedAtUtc,
             new Dictionary<string, RecoveryIncidentState>(incidents, StringComparer.OrdinalIgnoreCase),
-            new Dictionary<string, RecoveryActionIntent>(pendingActions, StringComparer.OrdinalIgnoreCase));
+            new Dictionary<string, RecoveryActionIntent>(pendingActions, StringComparer.OrdinalIgnoreCase),
+            BootBaseline, ActiveRebootMarker, LastBootSession);
+
+    internal RecoveryStateSnapshot WithBootState(
+        DateTimeOffset savedAtUtc,
+        BootBaselineState? bootBaseline,
+        PlannedRebootMarker? activeRebootMarker,
+        OsBootSessionState? lastBootSession) =>
+        new(
+            CurrentSchemaVersion, checked(Generation + 1), savedAtUtc, Incidents, PendingActions,
+            bootBaseline, activeRebootMarker, lastBootSession);
 }

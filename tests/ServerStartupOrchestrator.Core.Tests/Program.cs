@@ -1,3 +1,4 @@
+using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Scheduling;
 
@@ -31,7 +32,16 @@ var tests = new (string Name, Action Run)[]
     ("Third unsuccessful attempt latches Critical", ThirdUnsuccessfulAttemptLatchesCritical),
     ("Healthy confirmation closes incident and resets attempts", HealthyConfirmationClosesIncident),
     ("Watchdog Healthy observation closes an in-progress manual recovery", ManualRecoveryClosesInProgressAttempt),
-    ("Inconsistent persisted retry state fails closed", InconsistentRetryStateFailsClosed)
+    ("Inconsistent persisted retry state fails closed", InconsistentRetryStateFailsClosed),
+    ("INI parser reads multiple sections and key/value pairs", IniParserReadsSections),
+    ("INI parser accepts an optional UTF-8 BOM", IniParserAcceptsBom),
+    ("INI section and key lookup is case-insensitive", IniLookupIsCaseInsensitive),
+    ("INI parser rejects duplicate section names", IniParserRejectsDuplicateSections),
+    ("INI parser rejects duplicate keys", IniParserRejectsDuplicateKeys),
+    ("INI parser rejects entries before the first section", IniParserRejectsKeyBeforeSection),
+    ("INI parser rejects malformed section headers", IniParserRejectsMalformedSection),
+    ("INI parser rejects empty keys", IniParserRejectsEmptyKey),
+    ("INI parser preserves internal spaces and equals signs in values", IniParserPreservesValueContent)
 };
 
 var failures = new List<string>();
@@ -339,6 +349,65 @@ static void ManualRecoveryClosesInProgressAttempt()
     state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
 
     Equal(RecoveryIncidentState.Closed, state);
+}
+
+static void IniParserReadsSections()
+{
+    var document = IniDocumentParser.Parse(
+        "; sample\n[General]\nEnabled=true\nName = service host\n[Component.gitea]\nServiceName=gitea");
+
+    Equal(2, document.Sections.Count);
+    Equal("true", document.Sections["General"].Values["Enabled"]);
+    Equal("service host", document.Sections["General"].Values["Name"]);
+    Equal("gitea", document.Sections["Component.gitea"].Values["ServiceName"]);
+}
+
+static void IniParserAcceptsBom()
+{
+    var document = IniDocumentParser.Parse("\uFEFF[General]\nEnabled=true");
+    Equal("true", document.Sections["General"].Values["Enabled"]);
+}
+
+static void IniLookupIsCaseInsensitive()
+{
+    var document = IniDocumentParser.Parse("[General]\nEnabled=true");
+    Equal("true", document.Sections["general"].Values["enabled"]);
+}
+
+static void IniParserRejectsDuplicateSections() =>
+    IniErrorHasLine("[General]\nA=1\n[general]\nB=2", 3);
+
+static void IniParserRejectsDuplicateKeys() =>
+    IniErrorHasLine("[General]\nEnabled=true\nenabled=false", 3);
+
+static void IniParserRejectsKeyBeforeSection() =>
+    IniErrorHasLine("Enabled=true\n[General]", 1);
+
+static void IniParserRejectsMalformedSection() =>
+    IniErrorHasLine("[General\nEnabled=true", 1);
+
+static void IniParserRejectsEmptyKey() =>
+    IniErrorHasLine("[General]\n=value", 2);
+
+static void IniParserPreservesValueContent()
+{
+    var document = IniDocumentParser.Parse("[Endpoint]\nUrl = https://localhost/path?a=b  c");
+    Equal("https://localhost/path?a=b  c", document.Sections["Endpoint"].Values["Url"]);
+}
+
+static void IniErrorHasLine(string content, int expectedLine)
+{
+    try
+    {
+        IniDocumentParser.Parse(content);
+    }
+    catch (IniParseException exception)
+    {
+        Equal(expectedLine, exception.LineNumber);
+        return;
+    }
+
+    throw new InvalidOperationException("Expected IniParseException, but parsing succeeded.");
 }
 
 static void InconsistentRetryStateFailsClosed()

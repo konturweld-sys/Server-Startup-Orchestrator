@@ -24,7 +24,8 @@ public static class IniConfigurationLoader
             [
                 "Enabled", "NotifyOnLoadDeferral", "EncryptedBotToken", "AdminChatId",
                 "RequestTimeoutSeconds", "DeliveryAttempts", "RetryIntervalSeconds", "QueueDirectory",
-                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity"
+                "RepeatNotificationCooldownMinutes", "NotificationQueueCapacity", "EnableInteractiveCommands",
+                "AllowedUserIds", "CommandRateLimitSeconds", "MaxCommandAgeSeconds", "MaxRebootMarkerMinutes"
             ],
             ["Logging"] =
             [
@@ -212,10 +213,17 @@ public static class IniConfigurationLoader
             errors.Add("[Telegram] EncryptedBotToken is required when Telegram is enabled.");
         if (enabled == true && string.IsNullOrWhiteSpace(chatId))
             errors.Add("[Telegram] AdminChatId is required when Telegram is enabled.");
+        if (interactive == true && enabled != true)
+            errors.Add("[Telegram] EnableInteractiveCommands requires Enabled=true.");
+        if (interactive == true && string.IsNullOrWhiteSpace(token))
+            errors.Add("[Telegram] EncryptedBotToken is required when interactive commands are enabled.");
+        if (interactive == true && string.IsNullOrWhiteSpace(chatId))
+            errors.Add("[Telegram] AdminChatId is required when interactive commands are enabled.");
 
         if (enabled is null || notifyLoad is null || timeout is null ||
             attempts is null || retry is null || repeatCooldown is null ||
-            queueCapacity is null || queue is null)
+            queueCapacity is null || queue is null || interactive is null || allowedUserIds is null ||
+            commandRateLimit is null || maxCommandAge is null || maxRebootMinutes is null)
             return null;
 
         return new TelegramConfiguration(
@@ -223,8 +231,35 @@ public static class IniConfigurationLoader
             timeout.Value, attempts.Value, retry.Value, queue)
         {
             RepeatNotificationCooldownMinutes = repeatCooldown.Value,
-            NotificationQueueCapacity = queueCapacity.Value
+            NotificationQueueCapacity = queueCapacity.Value,
+            EnableInteractiveCommands = interactive.Value,
+            AllowedUserIds = new HashSet<long>(allowedUserIds),
+            CommandRateLimitSeconds = commandRateLimit.Value,
+            MaxCommandAgeSeconds = maxCommandAge.Value,
+            MaxRebootMarkerMinutes = maxRebootMinutes.Value
         };
+    }
+
+    private static IReadOnlyList<long>? ParseLongList(
+        IniSection section, string key, List<string> errors)
+    {
+        var values = List(section, key, errors);
+        var parsed = new List<long>();
+        foreach (var value in values)
+        {
+            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id == 0)
+            {
+                errors.Add($"[Telegram] {key} contains an invalid numeric identifier.");
+                return null;
+            }
+            if (parsed.Contains(id))
+            {
+                errors.Add($"[Telegram] {key} contains duplicate identifiers.");
+                return null;
+            }
+            parsed.Add(id);
+        }
+        return parsed.AsReadOnly();
     }
 
     private static LoggingConfiguration? ReadLogging(IniSection? section, List<string> errors)

@@ -1,0 +1,40 @@
+# Server Startup Orchestrator
+
+Windows service for ordered startup, readiness monitoring, and bounded recovery of infrastructure components on `WIN-VAJ2LG8GNKM`.
+
+## Project status
+
+**Stage:** specification approved; implementation not yet started.
+
+The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
+
+## Approved operating principles
+
+- Run the orchestrator as a dedicated, continuously running Windows service.
+- Check application readiness, not only Windows service state.
+- Respect component dependencies and recover components independently.
+- Limit recovery to three attempts, then record a critical failure and continue monitoring independent components.
+- Notify the administrator through a dedicated Telegram bot first, then write to the Windows Event Log and the orchestrator's own log.
+- If Telegram is unavailable, queue/retry notification delivery without blocking monitoring or recovery.
+- Store settings in an INI file. Keep the Telegram bot token encrypted with Windows DPAPI; never store or log it in plaintext.
+- Preserve existing service startup settings, service accounts, SCM recovery actions, ports, and application configuration.
+- Do not install the orchestrator service or modify production services until explicitly authorized.
+
+## Target environment
+
+- Host: `WIN-VAJ2LG8GNKM` (`192.168.50.173`)
+- OS: Windows Server 2025
+- 1C platform: **8.3.12.1529 only**
+- SQL Server 2022: default instance and SQLEXPRESS
+- Gitea: HTTP on port 3000; database type `mssql`, endpoint `127.0.0.1:1433`
+- RabbitMQ: 4.3.2
+
+## Repository map
+
+- `docs/SPECIFICATION.md` — approved functional specification and known constraints
+- `docs/ARCHITECTURE.md` — proposed internal architecture and component boundaries
+- `docs/ROADMAP.md` — implementation stages and acceptance gates
+
+## Safety boundary
+
+All discovery and development work must be read-only with respect to production services until the user explicitly approves a deployment or operational change. Never put real credentials, tokens, chat IDs, or connection secrets in the repository.

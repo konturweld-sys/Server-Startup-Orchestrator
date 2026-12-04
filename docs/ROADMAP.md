@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 71 dependency-free automated assertions are committed. The 59-assertion Core baseline passed in GitHub Actions with .NET SDK 10.0.404; recovery persistence/reconciliation additions are awaiting CI verification. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 71 dependency-free automated assertions are committed. GitHub Actions built Core and passed all 71 assertions with .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 

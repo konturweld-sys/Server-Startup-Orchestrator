@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 4.2 — DAG launch scheduler implementation. Core now includes the startup reconciliation pipeline and the first `DagLaunchScheduler` implementation with a serialized launch slot, durable Prepared/Issued coordination, retry/critical gating, and load-stability deferral. Seven scheduler acceptance scenarios have been added; CI verification for this increment is pending. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 4.2 — DAG launch scheduler implementation. Core now includes the startup reconciliation pipeline and the first `DagLaunchScheduler` implementation with a serialized launch slot, durable Prepared/Issued coordination, retry/critical gating, and load-stability deferral. Seven scheduler acceptance scenarios are registered; GitHub Actions build and all 117 Core checks pass on .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 

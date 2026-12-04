@@ -179,7 +179,8 @@ public static class ComponentRegistryLoader
             return null;
         }
 
-        if (Enum.TryParse<T>(value, ignoreCase: true, out var parsed) &&
+        if (Enum.GetNames<T>().Contains(value, StringComparer.OrdinalIgnoreCase) &&
+            Enum.TryParse<T>(value, ignoreCase: true, out var parsed) &&
             Enum.IsDefined(parsed))
             return parsed;
 

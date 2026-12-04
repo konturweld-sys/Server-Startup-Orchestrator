@@ -81,7 +81,8 @@ var tests = new (string Name, Action Run)[]
     ("File state store atomically replaces an older generation", FileStoreReplacesOlderGeneration),
     ("File state store rejects stale expected generation", FileStoreRejectsStaleGeneration),
     ("File state store rejects corrupt JSON", FileStoreRejectsCorruptJson),
-    ("File state store refuses invalid snapshots", FileStoreRejectsInvalidSnapshot)
+    ("File state store refuses invalid snapshots", FileStoreRejectsInvalidSnapshot),
+    ("Incident identity remains stable across retries and changes after closure", IncidentIdentityLifecycle)
 };
 
 var failures = new List<string>();
@@ -612,6 +613,37 @@ static void RegistryRejectsEmptyDependencyEntry()
         "RequiredDependencies=sql-default,,rabbitmq"));
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("empty list item")));
+}
+
+static void IncidentIdentityLifecycle()
+{
+    var actionId = Guid.Parse("50000000-0000-0000-0000-000000000001");
+    var snapshot = RecoveryStateTransition.PrepareStart(
+        RecoveryStateSnapshot.Empty(Now()), "gitea", actionId, RetryPolicy(), Now());
+    var incidentId = snapshot.Incidents["gitea"].IncidentId;
+    var incidentStartedAt = snapshot.Incidents["gitea"].StartedAtUtc;
+
+    snapshot = RecoveryStateTransition.MarkStartIssued(
+        snapshot, "gitea", actionId, RetryPolicy(), Now().AddSeconds(1));
+    snapshot = RecoveryStateTransition.CompleteIssuedAction(
+        snapshot, "gitea", actionId, RecoveryAttemptOutcome.Unsuccessful,
+        RetryPolicy(), Now().AddSeconds(2));
+
+    var secondActionId = Guid.Parse("50000000-0000-0000-0000-000000000002");
+    snapshot = RecoveryStateTransition.PrepareStart(
+        snapshot, "gitea", secondActionId, RetryPolicy(), Now().AddMinutes(1));
+
+    Equal(incidentId, snapshot.Incidents["gitea"].IncidentId);
+    Equal(incidentStartedAt, snapshot.Incidents["gitea"].StartedAtUtc);
+
+    snapshot = RecoveryStateTransition.CloseAfterHealthy(
+        snapshot, "gitea", Now().AddMinutes(1).AddSeconds(1));
+    var thirdActionId = Guid.Parse("50000000-0000-0000-0000-000000000003");
+    snapshot = RecoveryStateTransition.PrepareStart(
+        snapshot, "gitea", thirdActionId, RetryPolicy(), Now().AddMinutes(2));
+
+    Equal(false, incidentId == snapshot.Incidents["gitea"].IncidentId);
+    Equal(Now().AddMinutes(2), snapshot.Incidents["gitea"].StartedAtUtc);
 }
 
 static void FileStoreReturnsNullForMissingState()

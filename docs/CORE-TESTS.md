@@ -29,6 +29,8 @@ Coverage includes:
 - boot reconciliation for NotFound bootstrap, atomic marker consumption and baseline update, storage failure, indeterminate no-write behavior, pending-intent gating, preservation of a future marker on orchestrator-only restart, v1-to-v2 migration without generation loss, explicit NotFound-versus-Corrupted load status, and generation-conflict abort;
 - eight startup pipeline integration cases covering Prepared/Running/Ready, Prepared/Stopped, Issued/Stopped at the attempt limit, Unknown facts, reconciliation write failure, observation-only initial bootstrap, persistence/gating for Running-but-NotReady services, and propagation of unresolved prerequisite gates to dependents.
 
-- DAG launch scheduling: closed global gate, ObserveOnly, independent branch progress despite Critical dependency branch, Running-but-NotReady prerequisite blocking, Unknown/high-load deferral without forced start, preservation of Healthy state under high load, and manual Critical recovery with dependent unblocking.\n\nThis runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
+- DAG launch scheduling: closed global gate, ObserveOnly, independent branch progress despite Critical dependency branch, Running-but-NotReady prerequisite blocking, Unknown/high-load deferral without forced start, preservation of Healthy state under high load, and manual Critical recovery with dependent unblocking.
+
+This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 
 When the development workstation SDK is verified, this project can be migrated to a standard test framework if desired. The current runner remains executable without package restore dependencies beyond the SDK.

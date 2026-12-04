@@ -24,7 +24,7 @@ The current Core baseline defines:
 - RecoveryAttemptPolicy, RecoveryIncidentState, and RecoveryAttemptEvaluator: persistable attempt snapshots, cooldown gating, duplicate-action suppression, Critical latching after the configured number of unsuccessful issued attempts, and reset only after confirmed Healthy.
 - IniDocumentParser and immutable IniDocument/IniSection types: UTF-8 BOM-compatible text input, case-insensitive sections/keys, duplicate rejection, line-numbered syntax errors, and preservation of internal value content.
 - IniConfigurationLoader and immutable typed settings: strict known-section/key validation, invariant numeric parsing, bounded values, fail-closed defaults, maintenance reference checks, and Telegram credential requirements.
-- ComponentRegistryLoader and ComponentConfiguration: component field validation, probe-specific endpoint requirements, strict action/kind compatibility, mandatory endpoint fields for ApplicationEndpoint, and validated prerequisite-first registry order.
+- ComponentRegistryLoader and ComponentConfiguration: component field validation, probe-specific endpoint requirements, strict action/kind compatibility, mandatory endpoint fields for ApplicationEndpoint, semantic validation of the committed sample INI, and validated prerequisite-first registry order.
 
 ## 3. Load-window implementation rules
 
@@ -65,7 +65,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/RecoveryAttemptPolicy.cs`, `RecoveryIncidentState.cs`, `RecoveryAttemptDecision.cs`, and `RecoveryAttemptEvaluator.cs`
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (58 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (59 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -87,7 +87,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 58 current assertions;
+- build Core and execute all 59 current assertions;
 - extend tests for file I/O and atomic configuration reload;
 - then create the Windows Worker Service host project.
 

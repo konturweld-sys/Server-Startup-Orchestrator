@@ -130,6 +130,7 @@ var tests = new (string Name, Action Run)[]
     ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[3].Run),
     ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[4].Run),
     ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[5].Run)
+    ,("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run)
 };
 
 var failures = new List<string>();

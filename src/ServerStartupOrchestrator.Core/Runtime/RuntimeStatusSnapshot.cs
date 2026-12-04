@@ -74,7 +74,12 @@ public interface IRuntimeStatusProvider
 /// Lock-free publication: readers observe either the complete previous snapshot
 /// or the complete next snapshot, never a partially updated object.
 /// </summary>
-public sealed class AtomicRuntimeStatusProvider : IRuntimeStatusProvider
+public interface IRuntimeStatusPublisher : IRuntimeStatusProvider
+{
+    void Publish(RuntimeStatusSnapshot snapshot);
+}
+
+public sealed class AtomicRuntimeStatusProvider : IRuntimeStatusPublisher
 {
     private RuntimeStatusSnapshot? _currentSnapshot;
 

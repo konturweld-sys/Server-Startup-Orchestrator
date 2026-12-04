@@ -23,8 +23,8 @@ public sealed class ReadinessProbeFactory(
                 case "process-present" when component.ProcessName is not null:
                     probes.Add(new ProcessExistsProbe(component.ProcessName));
                     break;
-                case "rabbitmq-check-running":
-                    probes.Add(new TcpPortProbe("127.0.0.1", 5672, id));
+                case "rabbitmq-check-running" when component.TcpHost is not null && component.TcpPort.HasValue:
+                    probes.Add(new TcpPortProbe(component.TcpHost, component.TcpPort.Value, id));
                     break;
                 case "sql-query" when component.SqlConnectionString is not null || (component.SqlServer is not null && component.SqlDatabase is not null):
                 case "sql-dynamic-port" when component.SqlConnectionString is not null || (component.SqlServer is not null && component.SqlInstance is not null):

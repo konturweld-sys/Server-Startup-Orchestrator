@@ -86,7 +86,9 @@ public sealed class OrchestratorRuntimeLoop(
                         new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
                             snapshot, _clock.UtcNow.ToUniversalTime()),
                         cancellationToken).ConfigureAwait(false);
-                    PublishSchedulingEvents(result, snapshot);
+                    var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                        ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
+                    PublishSchedulingEvents(result, committedAfterSchedule);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -238,16 +240,15 @@ public sealed class OrchestratorRuntimeLoop(
     {
         foreach (var component in result.Components.Values)
         {
-            if (component.Status is not (ScheduledComponentStatus.Critical or
-                ScheduledComponentStatus.Healthy))
-                continue;
-
             snapshot.Incidents.TryGetValue(component.ComponentId, out var incident);
-            var severity = component.Status == ScheduledComponentStatus.Critical
-                ? OrchestratorEventSeverity.Critical
-                : component.Status == ScheduledComponentStatus.DeferredByLoad
-                    ? OrchestratorEventSeverity.Warning
-                    : OrchestratorEventSeverity.Information;
+            var severity = component.Status switch
+            {
+                ScheduledComponentStatus.Critical => OrchestratorEventSeverity.Critical,
+                ScheduledComponentStatus.Unknown or ScheduledComponentStatus.BlockedByDependency or
+                    ScheduledComponentStatus.AwaitingReadiness or ScheduledComponentStatus.DeferredByLoad or
+                    ScheduledComponentStatus.WaitingForRetry => OrchestratorEventSeverity.Warning,
+                _ => OrchestratorEventSeverity.Information
+            };
             _notifications.TryEnqueue(new OrchestratorEvent(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), component.ComponentId,
                 incident?.IncidentId, "ComponentState", component.Status.ToString(),
@@ -256,6 +257,8 @@ public sealed class OrchestratorRuntimeLoop(
 
         foreach (var diagnostic in result.Diagnostics)
         {
+            if (diagnostic.EventCode is "DeferredByLoad" or "ObserveOnlyStopped")
+                continue;
             snapshot.Incidents.TryGetValue(diagnostic.ComponentId, out var incident);
             _notifications.TryEnqueue(new OrchestratorEvent(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), diagnostic.ComponentId,
@@ -263,4 +266,5 @@ public sealed class OrchestratorRuntimeLoop(
                 diagnostic.Reason, OrchestratorEventSeverity.Warning));
         }
     }
+
 }

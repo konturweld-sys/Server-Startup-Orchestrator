@@ -13,7 +13,7 @@ The controller keeps a separate state record for every monitored component.
 | `Starting` | A start request has been issued and Windows has not yet reported the service as running | Wait within the service-start timeout; do not issue a duplicate start |
 | `WaitingForReadiness` | Windows reports running, but application readiness has not yet been confirmed | Repeat the readiness probe within its separate timeout |
 | `Ready` | All required readiness checks currently pass | Monitor; no recovery action |
-| `Degraded` | The service/process exists, but a required readiness check fails or is indeterminate | Recheck; do not equate process existence with readiness |
+| `Degraded` | The service/process exists, but a required readiness condition is confirmed NotReady after the readiness evaluation window | Recheck and report; no automatic restart in the initial release |
 | `BlockedByDependency` | One or more required dependencies are not ready | Do not start or recover this component; evaluate dependencies first |
 | `RecoveryPending` | A recovery action is eligible but has not yet been issued | Revalidate maintenance state, dependencies, and current component state |
 | `Recovering` | A permitted recovery action is in progress | Serialize actions for this component and observe its result |
@@ -24,12 +24,13 @@ The controller keeps a separate state record for every monitored component.
 
 1. Every monitoring cycle begins with observation. A stale state record must never be treated as proof that a component is currently ready.
 2. `Ready` requires all configured required probes to pass in the current observation window.
-3. A Windows service in `Running` state with a failed readiness probe becomes `Degraded`, not `Ready`.
-4. A failed or timed-out probe is not the same as a confirmed stopped service. Preserve the distinction between `Stopped`, `Degraded`, and `Unknown`.
-5. Before issuing an action, re-read the service state and re-evaluate dependencies. This prevents duplicate starts caused by a state change between observation and execution.
-6. Only one start/recovery operation may be active for a given component. Independent components may be observed and processed without waiting for an unrelated component's long probe.
-7. A dependency becoming unavailable moves its dependents to `BlockedByDependency` or keeps them there. It does not by itself authorize stopping or restarting already-running dependents.
-8. When all required dependencies become ready, re-evaluate the dependent component from fresh observations.
+3. A Windows service in `Running` state is not `Ready` until every required readiness probe returns a fresh `Ready` result. A confirmed `NotReady` result after the readiness evaluation window becomes `Degraded`.
+4. An `Indeterminate` result (including timeout, access denied, missing diagnostic executable, or invalid response) means readiness is unconfirmed. Preserve the probe's failure classification, perform a bounded recheck, and do not interpret uncertainty as a confirmed application failure or as permission to issue a recovery action.
+5. A failed or timed-out probe is not the same as a confirmed stopped service. Preserve the distinction between `Stopped`, `Degraded`, `Unknown`, and an indeterminate readiness observation.
+6. Before issuing an action, re-read the service state and re-evaluate dependencies. This prevents duplicate starts caused by a state change between observation and execution.
+7. Only one start/recovery operation may be active for a given component. Independent components may be observed and processed without waiting for an unrelated component's long probe.
+8. A dependency becoming unavailable moves its dependents to `BlockedByDependency` or keeps them there. It does not by itself authorize stopping or restarting already-running dependents.
+9. When all required dependencies become ready, re-evaluate the dependent component from fresh observations.
 
 ## 3. Recovery attempt accounting
 

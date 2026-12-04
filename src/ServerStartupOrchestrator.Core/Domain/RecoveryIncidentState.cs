@@ -15,7 +15,7 @@ public sealed record RecoveryIncidentState(
 
     public DateTimeOffset? StartedAtUtc { get; init; }
 
-    public Guid? LastReconciledActionId { get; init; }
+    public Guid? LastActionId { get; init; }
 
     public RecoveryActionResolution? LastActionResolution { get; init; }
 

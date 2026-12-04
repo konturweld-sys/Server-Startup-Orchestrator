@@ -141,10 +141,9 @@ MaxLoadWaitSeconds=180
 CpuThresholdPercent=45
 DiskQueueThreshold=2.0
 ServiceStartTimeoutSeconds=120
-ApplicationReadinessTimeoutSeconds=120
-RecoveryAttempts=3
+ReadinessTimeoutSeconds=120
+MaxStartAttempts=3
 RecoveryDelaySeconds=30
-RecoveryCooldownSeconds=300
 StateDirectory=C:\ProgramData\ServerStartupOrchestrator\State
 
 [Maintenance]

@@ -16,7 +16,9 @@ internal static class BootReconciliationCoordinatorTests
         ("Indeterminate evidence does not overwrite baseline", IndeterminateDoesNotWrite),
         ("Pending intents and incidents require reconciliation before SCM", PendingIntentClosesGate),
         ("Orchestrator-only restart preserves marker and baseline", SameBootPreservesMarker),
-        ("Schema v1 migrates to v2 without changing generation", V1MigrationPreservesGeneration)
+        ("Schema v1 migrates to v2 without changing generation", V1MigrationPreservesGeneration),
+        ("Missing and corrupt state have distinct load statuses", LoadStatusDistinguishesMissingAndCorrupt),
+        ("Generation conflict aborts boot-state commit", GenerationConflictAborts)
     ];
 
     private static void Bootstrap()
@@ -152,6 +154,40 @@ internal static class BootReconciliationCoordinatorTests
         }
     }
 
+
+    private static void LoadStatusDistinguishesMissingAndCorrupt()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sso-load-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "state.json");
+        try
+        {
+            var store = new JsonFileRecoveryStateStore(file);
+            var missing = store.LoadStateAsync(default).AsTask().GetAwaiter().GetResult();
+            Check(missing.Status == StateLoadStatus.NotFound, "Missing file was not reported as NotFound.");
+            File.WriteAllText(file, """{"SchemaVersion":9}""");
+            var corrupt = store.LoadStateAsync(default).AsTask().GetAwaiter().GetResult();
+            Check(corrupt.Status == StateLoadStatus.Corrupted, "Unsupported schema was not reported as Corrupted.");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void GenerationConflictAborts()
+    {
+        var baseline = new BootBaselineState("boot-A", OldBoot, Now.AddMinutes(-1), 2);
+        var original = new RecoveryStateSnapshot(2, 2, Now.AddMinutes(-1),
+            new Dictionary<string, RecoveryIncidentState>(), new Dictionary<string, RecoveryActionIntent>(), baseline);
+        var store = new SpyStore { Snapshot = original, ForceGenerationConflict = true };
+        var outcome = new BootReconciliationCoordinator(store).ReconcileAsync(Current("boot-A", OldBoot), default)
+            .AsTask().GetAwaiter().GetResult();
+        Check(!outcome.IsBootStateCommitted, "Generation conflict was reported as committed.");
+        Check(!outcome.AllowScmCommandsAfterReconcile, "Generation conflict allowed SCM actions.");
+        Check(ReferenceEquals(original, store.Snapshot), "Generation conflict overwrote stored state.");
+    }
+
     private static SystemBootSnapshot Current(string id, DateTimeOffset bootTime) =>
         new(true, id, bootTime, Now);
 
@@ -165,6 +201,7 @@ internal static class BootReconciliationCoordinatorTests
         public RecoveryStateSnapshot? Snapshot { get; set; }
         public int SaveCount { get; private set; }
         public bool FailNextSave { get; set; }
+        public bool ForceGenerationConflict { get; set; }
 
         public ValueTask<RecoveryStateSnapshot?> LoadAsync(CancellationToken cancellationToken) =>
             ValueTask.FromResult(Snapshot);
@@ -178,7 +215,7 @@ internal static class BootReconciliationCoordinatorTests
                 throw new IOException("Simulated storage failure.");
             }
             var actual = Snapshot?.Generation ?? 0;
-            if (actual != expectedGeneration)
+            if (ForceGenerationConflict || actual != expectedGeneration)
                 throw new RecoveryStateConcurrencyException(expectedGeneration, actual);
             Snapshot = snapshot;
             SaveCount++;

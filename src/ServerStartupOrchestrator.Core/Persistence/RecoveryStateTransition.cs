@@ -108,7 +108,7 @@ public static class RecoveryStateTransition
         var updatedIncident = RecoveryAttemptEvaluator.CompleteAttempt(
             incident, outcome, policy) with
         {
-            LastReconciledActionId = actionId,
+            LastActionId = actionId,
             LastActionResolution = outcome == RecoveryAttemptOutcome.Healthy
                 ? RecoveryActionResolution.ConfirmedExecuted
                 : RecoveryActionResolution.FailedAfterIssue
@@ -146,7 +146,7 @@ public static class RecoveryStateTransition
             : (RecoveryActionResolution?)null;
         incidents[componentId] = RecoveryAttemptEvaluator.CloseAfterHealthy(incident) with
         {
-            LastReconciledActionId = intent?.ActionId,
+            LastActionId = intent?.ActionId,
             LastActionResolution = resolution
         };
 
@@ -175,7 +175,7 @@ public static class RecoveryStateTransition
         var incidents = Copy(snapshot.Incidents);
         incidents[componentId] = incident with
         {
-            LastReconciledActionId = actionId,
+            LastActionId = actionId,
             LastActionResolution = RecoveryActionResolution.UnconfirmedAborted
         };
         var pending = Copy(snapshot.PendingActions);

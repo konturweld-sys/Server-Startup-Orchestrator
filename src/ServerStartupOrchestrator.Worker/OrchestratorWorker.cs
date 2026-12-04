@@ -21,14 +21,15 @@ namespace ServerStartupOrchestrator.Worker;
 public sealed class OrchestratorWorker(
     IServiceProvider services,
     ILogger<OrchestratorWorker> logger,
-    ILoggerFactory loggerFactory) : BackgroundService
+    ILoggerFactory loggerFactory,
+    string? configurationPathOverride = null) : BackgroundService
 {
     private const string DefaultConfigurationPath =
         @"C:\ProgramData\ServerStartupOrchestrator\ServerStartupOrchestrator.ini";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var configurationPath = ResolveConfigurationPath(Environment.GetCommandLineArgs());
+        var configurationPath = configurationPathOverride is null\n            ? ResolveConfigurationPath(Environment.GetCommandLineArgs())\n            : Path.GetFullPath(configurationPathOverride);
         var configurationDirectory = Path.GetDirectoryName(configurationPath)
             ?? throw new InvalidOperationException("Configuration path must include a directory.");
 

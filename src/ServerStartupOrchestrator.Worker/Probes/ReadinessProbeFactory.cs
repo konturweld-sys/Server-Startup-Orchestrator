@@ -26,8 +26,8 @@ public sealed class ReadinessProbeFactory(
                 case "rabbitmq-check-running":
                     probes.Add(new TcpPortProbe("127.0.0.1", 5672, id));
                     break;
-                case "sql-query" when component.SqlServer is not null && component.SqlDatabase is not null:
-                case "sql-dynamic-port" when component.SqlServer is not null && component.SqlInstance is not null:
+                case "sql-query" when component.SqlConnectionString is not null || (component.SqlServer is not null && component.SqlDatabase is not null):
+                case "sql-dynamic-port" when component.SqlConnectionString is not null || (component.SqlServer is not null && component.SqlInstance is not null):
                     var dataSource = component.SqlInstance is null
                         ? component.SqlServer!
                         : $@"{component.SqlServer}\{component.SqlInstance}";
@@ -45,7 +45,9 @@ public sealed class ReadinessProbeFactory(
                         };
                         connectionString = connection.ConnectionString;
                     }
-                    probes.Add(new SqlQueryProbe(connectionString, component.SqlDatabase, id));
+                    var targetDatabase = component.SqlDatabase ??
+                        new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString).InitialCatalog;
+                    probes.Add(new SqlQueryProbe(connectionString, targetDatabase, id));
                     break;
                 case "http-health" when component.HttpUrl is not null:
                     probes.Add(new HttpEndpointProbe(httpClientFactory.CreateClient("readiness"),

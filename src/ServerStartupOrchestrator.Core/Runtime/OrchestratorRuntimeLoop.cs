@@ -70,35 +70,30 @@ public sealed class OrchestratorRuntimeLoop(
                     gate = await _startup.RunAsync(retryBootSnapshot, cancellationToken).ConfigureAwait(false);
                     PublishGateEvent(gate);
                 }
-                else if (gate.UnresolvedComponentIds.Count > 0)
+
+                snapshot = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                    ?? throw new RecoveryStateCorruptException("Recovery state is missing during watchdog cycle.");
+
+                // A scheduler-issued action is reconciled on the next tick even when the
+                // original startup gate was already open. This resolves stopped-after-Issued
+                // outcomes instead of leaving their durable intents pending indefinitely.
+                if (gate.IsBootReconciled &&
+                    (gate.UnresolvedComponentIds.Count > 0 || snapshot.PendingActions.Count > 0))
                 {
                     gate = await _startup.ReconcileOutstandingAsync(gate, observations, cancellationToken).ConfigureAwait(false);
                     PublishGateEvent(gate);
+                    snapshot = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                        ?? throw new RecoveryStateCorruptException("Recovery state disappeared after outstanding reconciliation.");
                 }
 
-                try
-                {
-                    snapshot = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false);
-                    if (snapshot is null)
-                        throw new RecoveryStateCorruptException("Recovery state is missing during watchdog cycle.");
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    gate = CloseGateForStorageFailure(gate, exception, "RecoveryStateLoadFailed");
-                }
-
-                if (snapshot is not null)
-                {
-                    var result = await _scheduler.ScheduleAsync(
-                        new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
-                            snapshot, _clock.UtcNow.ToUniversalTime(),
-                            _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds()),
-                        cancellationToken).ConfigureAwait(false);
-                    var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
-                        ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
-                    PublishSchedulingEvents(result, committedAfterSchedule);
-                }
+                var result = await _scheduler.ScheduleAsync(
+                    new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
+                        snapshot, _clock.UtcNow.ToUniversalTime(),
+                        _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds()),
+                    cancellationToken).ConfigureAwait(false);
+                var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+                    ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
+                PublishSchedulingEvents(result, committedAfterSchedule);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

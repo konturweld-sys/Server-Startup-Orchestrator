@@ -77,11 +77,27 @@
 - [ ] Implement the Windows read-only component fact observer.
 - [ ] Provision Windows service identity/ACLs and integrate the post-gate scheduler with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
-- [x] Keep independent DAG branches eligible when another branch is Critical or dependency-blocked.\n- [ ] Continue independent monitoring after a critical failure.
+- [x] Keep independent DAG branches eligible when another branch is Critical or dependency-blocked.
+- [x] Continue independent monitoring after a critical failure.
+- [x] Implement the unified `OrchestratorRuntimeLoop` with one-time boot initialization, bounded observation concurrency, per-component readiness timeout, fixed-rate cadence, unresolved retry reconciliation, dry-run/action gating, and graceful cancellation.
+- [x] Implement bounded diagnostic notification channel, DropOldest overflow, incident-aware state/reason deduplication, configurable reminder cooldown, and isolated delivery retries.
+- [x] Add six end-to-end runtime and notification acceptance scenarios; GitHub Actions passes all 123 Core checks.
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.
 
-## Stage 5 — Windows Worker Service and infrastructure adapters\n\n- [ ] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`.\n- [ ] Implement reliable Windows boot identity/time provider.\n- [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.\n- [ ] Implement read-only Processor Information and PhysicalDisk load sampler with Unknown fallback.\n- [ ] Implement bounded SQL, process, TCP, and HTTP readiness probes.\n- [ ] Implement Telegram sink and background notification dispatcher host.\n- [ ] Wire DI, configuration, structured logging, maintenance mode, and Windows Service lifetime.\n\n**Acceptance:** Worker builds on the verified development workstation; adapters are tested with fakes and read-only validation; production deployment remains unauthorized.\n\n## Stage 6 — Operational validation
+## Stage 5 — Windows Worker Service and infrastructure adapters
+
+- [ ] Create `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`.
+- [ ] Implement reliable Windows boot identity/time provider.
+- [ ] Implement read-only SCM observation and explicitly gated Start executor without changing service StartMode.
+- [ ] Implement read-only Processor Information and PhysicalDisk load sampler with Unknown fallback.
+- [ ] Implement bounded SQL, process, TCP, and HTTP readiness probes.
+- [ ] Implement Telegram sink and background notification dispatcher host.
+- [ ] Wire DI, configuration, structured logging, maintenance mode, and Windows Service lifetime.
+
+**Acceptance:** Worker builds on the verified development workstation; adapters are tested with fakes and read-only validation; production deployment remains unauthorized.
+
+## Stage 6 — Operational validation
 
 - [ ] Run dry-run monitoring on the target server.
 - [ ] Compare reported status against manual checks.

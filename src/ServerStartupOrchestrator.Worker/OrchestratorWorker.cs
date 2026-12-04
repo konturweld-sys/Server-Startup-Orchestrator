@@ -38,6 +38,7 @@ public sealed class OrchestratorWorker(
             DirectoryAclGuard.ApplyAndVerify([configurationDirectory]);
             if (!File.Exists(configurationPath))
                 throw new FileNotFoundException("The orchestrator INI configuration file does not exist.", configurationPath);
+            DirectoryAclGuard.ApplyAndVerifyFile(configurationPath);
 
             var source = await File.ReadAllTextAsync(configurationPath, Encoding.UTF8, stoppingToken)
                 .ConfigureAwait(false);

@@ -28,7 +28,7 @@ Approved baseline values:
 | SQL probe timeout | 5 seconds |
 | RabbitMQ probe timeout | 10 seconds |
 | Gitea HTTP probe timeout | 5 seconds |
-| Service start timeout | 60 seconds (configurable) |
+| Service start timeout | 120 seconds (configurable) |
 | Application-readiness timeout | 120 seconds (configurable, separate from service start timeout) |
 | Recovery attempts | 3 |
 | Delay between attempts | 30 seconds |

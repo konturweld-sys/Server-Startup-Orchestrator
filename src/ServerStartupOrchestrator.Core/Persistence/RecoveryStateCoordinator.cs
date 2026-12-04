@@ -67,9 +67,10 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
         RecoveryAttemptOutcome outcome,
         RecoveryAttemptPolicy policy,
         DateTimeOffset completedAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var current = await RequireCurrentAsync(cancellationToken, expectedGeneration).ConfigureAwait(false);
         var next = RecoveryStateTransition.CompleteIssuedAction(
             current, componentId, actionId, outcome, policy, completedAtUtc);
 
@@ -80,9 +81,10 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
     public async ValueTask<RecoveryStateSnapshot> CloseAfterHealthyAsync(
         string componentId,
         DateTimeOffset healthyAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var current = await RequireCurrentAsync(cancellationToken, expectedGeneration).ConfigureAwait(false);
         var next = RecoveryStateTransition.CloseAfterHealthy(
             current, componentId, healthyAtUtc);
 
@@ -92,9 +94,10 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
 
     public async ValueTask<RecoveryStateSnapshot> AbortPreparedActionAsync(
         string componentId, Guid actionId, DateTimeOffset reconciledAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var current = await RequireCurrentAsync(cancellationToken, expectedGeneration).ConfigureAwait(false);
         var next = RecoveryStateTransition.AbortPreparedAction(current, componentId, actionId, reconciledAtUtc);
         await _store.SaveAsync(next, current.Generation, cancellationToken).ConfigureAwait(false);
         return next;
@@ -102,18 +105,23 @@ public sealed class RecoveryStateCoordinator(IRecoveryStateStore store)
 
     public async ValueTask<RecoveryStateSnapshot> MarkRunningAwaitingReadinessAsync(
         string componentId, Guid actionId, DateTimeOffset observedAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        var current = await RequireCurrentAsync(cancellationToken).ConfigureAwait(false);
+        var current = await RequireCurrentAsync(cancellationToken, expectedGeneration).ConfigureAwait(false);
         var next = RecoveryStateTransition.MarkRunningAwaitingReadiness(current, componentId, actionId, observedAtUtc);
         await _store.SaveAsync(next, current.Generation, cancellationToken).ConfigureAwait(false);
         return next;
     }
 
     private async ValueTask<RecoveryStateSnapshot> RequireCurrentAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedGeneration = null)
     {
-        return await LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
+        var current = await LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Recovery state has not been initialized.");
+        if (expectedGeneration is { } expected && current.Generation != expected)
+            throw new RecoveryStateConcurrencyException(expected, current.Generation);
+        return current;
     }
 }

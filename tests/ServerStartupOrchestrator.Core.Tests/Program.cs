@@ -513,9 +513,11 @@ static void EnabledTelegramRequiresCredentials()
 
 static void ManagedProcessCannotBeStarted()
 {
-    var result = IniConfigurationLoader.Load(ValidIni().Replace(
-        "[Component.gitea]\nEnabled=true\nKind=WindowsService",
-        "[Component.gitea]\nEnabled=true\nKind=ManagedProcess"));
+    var ini = ValidIni().Replace(
+        "[Component.gitea]\nEnabled=true\nKind=WindowsService\nServiceName=gitea\nRequiredDependencies=sql-default\nProbeSet=service-running,http-health\nActionPolicy=ObserveOnly",
+        "[Component.gitea]\nEnabled=true\nKind=ManagedProcess\nProcessName=gitea\nRequiredDependencies=sql-default\nProbeSet=service-running,http-health\nActionPolicy=StartIfStopped");
+    var result = IniConfigurationLoader.Load(ini);
+
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("StartIfStopped is supported only for WindowsService")));
 }

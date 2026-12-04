@@ -66,7 +66,10 @@
 - [x] Implement pure dependency graph validation and runtime registry integration.
 - [ ] Implement serialized per-component recovery.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
-- [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.\n- [x] Add coordinator tests for write-ahead ordering, side-effect ambiguity, storage failures, generation conflicts, and restart restoration.
+- [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
+- [x] Add coordinator tests for Prepared-before-SCM ordering, ambiguous side-effect handling, storage failures, generation conflicts, and restart restoration.
+- [x] Specify fail-closed policy distinguishing controller restarts, planned OS restarts, and unexpected OS restarts.
+- [ ] Implement durable OS boot-time tracking and one-time planned-restart marker in the versioned recovery snapshot.
 - [x] Implement platform-neutral JSON file storage with write-through, atomic replacement, and generation compare-and-swap.
 - [ ] Provision Windows service identity/ACLs and integrate state transitions with SCM reconciliation.
 - [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.

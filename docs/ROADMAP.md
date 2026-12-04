@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 16 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 22 dependency-free automated assertions are committed. Build/test execution awaits confirmation of the development workstation SDK.
 
 ## Stage 0 — Repository and design baseline
 
@@ -27,13 +27,14 @@
 - [x] Add the pure load-window evaluator with explicit Unknown/threshold/freshness handling.
 - [ ] Create solution and Windows Worker Service project.
 - [ ] Implement strict INI parser/model and configuration validation.
-- [ ] Implement component registry loading and dependency-graph validation.
+- [x] Implement pure dependency-graph validation and prerequisite-first ordering; registry file loading remains pending.
 - [ ] Add structured logging abstractions.
 - [ ] Add maintenance/pause control.
 - [ ] Add dry-run mode as the default.
 - [x] Implement the documented component state model and pure transition evaluator.
-- [x] Add dependency-free automated Core assertions for state transitions and load-window evaluation.
-- [ ] Add tests for configuration, component registry, dependency validation, and retry accounting.
+- [x] Add dependency-free automated Core assertions for state transitions, load-window evaluation, and dependency graph validation.
+- [x] Add automated assertions for dependency-graph validation.
+- [ ] Add tests for configuration parsing, component registry loading, and retry accounting.
 
 **Acceptance:** Core builds cleanly on the pinned .NET 10 SDK; all automated tests pass; does not install itself or modify any production service.
 
@@ -63,7 +64,7 @@
 
 ## Stage 4 — Dependency and recovery engine
 
-- [ ] Implement dependency graph.
+- [x] Implement pure dependency graph validation; runtime registry integration remains pending.
 - [ ] Implement serialized per-component recovery.
 - [ ] Implement three-attempt policy, persistent Critical state, and watchdog recovery detection after manual/system recovery.
 - [ ] Persist incident/retry state across service restarts.

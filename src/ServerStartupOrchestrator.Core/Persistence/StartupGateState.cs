@@ -8,4 +8,9 @@ public sealed record StartupGateState(
     bool CanExecuteScmCommands,
     RestartKind RestartKind,
     IReadOnlySet<string> UnresolvedComponentIds,
-    string SummaryReason);
+    string SummaryReason)
+{
+    /// <summary>Whether boot classification permits SCM after unresolved intents are reconciled.</summary>
+    public bool BootAllowsScmCommands => RestartKind is not RestartKind.InitialBaselineEstablished and
+        not RestartKind.Indeterminate;
+}

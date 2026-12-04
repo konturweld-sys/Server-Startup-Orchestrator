@@ -30,7 +30,8 @@ var tests = new (string Name, Action Run)[]
     ("Recovery cooldown blocks an early retry", RecoveryCooldownBlocksRetry),
     ("Third unsuccessful attempt latches Critical", ThirdUnsuccessfulAttemptLatchesCritical),
     ("Healthy confirmation closes incident and resets attempts", HealthyConfirmationClosesIncident),
-    ("Watchdog Healthy observation closes an in-progress manual recovery", ManualRecoveryClosesInProgressAttempt)
+    ("Watchdog Healthy observation closes an in-progress manual recovery", ManualRecoveryClosesInProgressAttempt),
+    ("Inconsistent persisted retry state fails closed", InconsistentRetryStateFailsClosed)
 };
 
 var failures = new List<string>();
@@ -338,6 +339,19 @@ static void ManualRecoveryClosesInProgressAttempt()
     state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
 
     Equal(RecoveryIncidentState.Closed, state);
+}
+
+static void InconsistentRetryStateFailsClosed()
+{
+    var corrupted = new RecoveryIncidentState(
+        AttemptsIssued: 2,
+        IsOpen: true,
+        IsCritical: false,
+        AttemptInProgress: false,
+        LastAttemptUtc: null);
+
+    Equal(RecoveryAttemptDecision.InvalidState,
+        RecoveryAttemptEvaluator.Evaluate(corrupted, RetryPolicy, Now));
 }
 
 static RecoveryAttemptPolicy RetryPolicy =>

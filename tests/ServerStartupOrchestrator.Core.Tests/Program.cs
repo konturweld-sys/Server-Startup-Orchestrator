@@ -114,7 +114,7 @@ static void InsufficientLoadWindowDefers()
 static void UnknownLoadDefers()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 0), new ServerLoadSnapshot(null, 0.2, Now.AddSeconds(-1))],
+        [Sample(20, 0.2, 2), new ServerLoadSnapshot(null, 0.2, Now.AddSeconds(-1))],
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
     Equal(false, decision.AllowsStart);
@@ -123,7 +123,7 @@ static void UnknownLoadDefers()
 static void HighLoadDefers()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 0), Sample(70, 0.2, 1)],
+        [Sample(20, 0.2, 2), Sample(70, 0.2, 1)],
         requiredSamples: 2);
     Equal(LoadGateStatus.AboveThreshold, decision.Status);
     Equal(false, decision.AllowsStart);
@@ -132,7 +132,7 @@ static void HighLoadDefers()
 static void StableLoadAllowsStart()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 0), Sample(25, 0.5, 1)],
+        [Sample(20, 0.2, 2), Sample(25, 0.5, 1)],
         requiredSamples: 2);
     Equal(LoadGateStatus.Stable, decision.Status);
     Equal(true, decision.AllowsStart);
@@ -141,7 +141,7 @@ static void StableLoadAllowsStart()
 static void StaleLoadIsUnknown()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, -20), Sample(20, 0.2, 1)],
+        [Sample(20, 0.2, 20), Sample(20, 0.2, 1)],
         requiredSamples: 2,
         maximumAge: TimeSpan.FromSeconds(5));
     Equal(LoadGateStatus.Unknown, decision.Status);
@@ -150,7 +150,7 @@ static void StaleLoadIsUnknown()
 static void FutureLoadIsUnknown()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 1), Sample(20, 0.2, 2)],
+        [new ServerLoadSnapshot(20, 0.2, Now.AddSeconds(1)), new ServerLoadSnapshot(20, 0.2, Now.AddSeconds(2))],
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
 }
@@ -158,7 +158,7 @@ static void FutureLoadIsUnknown()
 static void NonMonotonicLoadIsUnknown()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 2), Sample(20, 0.2, 1)],
+        [Sample(20, 0.2, 1), Sample(20, 0.2, 2)],
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
 }

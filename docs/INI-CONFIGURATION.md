@@ -34,7 +34,7 @@ The application must start in dry-run mode unless an explicit, separately author
 | `DryRun` | Boolean | `true` | Observe and report; never issue service-control actions |
 | `ActionsEnabled` | Boolean | `false` | Global action gate; must remain false until separately authorized |
 | `MonitoringIntervalSeconds` | Integer | `30` | Delay between monitoring cycles; allowed 10–300 |
-| `ServiceStartTimeoutSeconds` | Integer | `60` | Maximum wait for SCM to report a service as running; allowed 5–300 |
+| `ServiceStartTimeoutSeconds` | Integer | `120` | Maximum wait for SCM to report a service as running; allowed 5–300 |
 | `ApplicationReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
 | `RecoveryAttempts` | Integer | `3` | Maximum failed action attempts per incident; allowed 1–5 |
 | `RecoveryDelaySeconds` | Integer | `30` | Delay between attempts; allowed 5–600 |

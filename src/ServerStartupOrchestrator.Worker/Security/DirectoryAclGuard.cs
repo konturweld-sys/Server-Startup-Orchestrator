@@ -28,11 +28,11 @@ public static class DirectoryAclGuard
             var info = new DirectoryInfo(rawPath);
             var security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.SetOwner(administratorsSid);
 
             foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             {
-                if (rule.IdentityReference is SecurityIdentifier sid && !allowed.Contains(sid.Value))
-                    security.RemoveAccessRuleSpecific(rule);
+                security.RemoveAccessRuleSpecific(rule);
             }
 
             security.SetAccessRule(new FileSystemAccessRule(systemSid, FileSystemRights.FullControl,
@@ -62,6 +62,8 @@ public static class DirectoryAclGuard
                 throw new UnauthorizedAccessException($"ACL contains an unrecognized identity for '{directory.FullName}'.");
             if (!allowed.Contains(sid.Value) && rule.AccessControlType == AccessControlType.Allow)
                 throw new UnauthorizedAccessException($"ACL grants access to an unapproved identity for '{directory.FullName}'.");
+            if (rule.AccessControlType == AccessControlType.Deny)
+                throw new UnauthorizedAccessException($"ACL contains a deny rule that may block service access for '{directory.FullName}'.");
         }
 
         foreach (var sidValue in allowed)

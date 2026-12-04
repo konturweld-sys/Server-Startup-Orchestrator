@@ -95,7 +95,22 @@
 - [x] Implement durable filesystem Outbox, Critical-priority handling, corruption quarantine, secret redaction, Windows Event Log sink, and Telegram.Bot background sender with Retry-After and exponential backoff.
 - [x] Wire validated INI loading, DI runtime composition, load sampling, maintenance/dry-run gates, notification consumer/sender lifecycle, and Windows Service lifetime. File logging settings remain configuration metadata; only host logging and Windows Event Log are currently wired.
 
-**Acceptance:** Windows CI run [47337854100](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47337854100) builds Worker and passes `--smoke-test`; checks include read-only EventLog service observation, SCM safety gates, ambiguous Start handling, TCP/HTTP/process probes, Outbox FIFO/capacity/quarantine/redaction, Telegram 429 followed by successful acknowledgement, and isolated Worker runtime startup/shutdown. Linux Core assertions also pass. Production deployment remains unauthorized.
+**Acceptance:** Windows CI run [47338911369](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47338911369) builds Worker and passes `--smoke-test`; checks include read-only EventLog service observation, SCM safety gates, ambiguous Start handling, TCP/HTTP/process probes, Outbox FIFO/capacity/quarantine/redaction, Telegram 429 followed by successful acknowledgement, and isolated Worker runtime startup/shutdown. Linux Core assertions also pass. Production deployment remains unauthorized.
+
+## Stage 5.5 — Interactive Telegram command gateway
+
+- [x] Add immutable, atomically published `RuntimeStatusSnapshot`; command reads do not invoke probes or access the state file.
+- [x] Add Telegram-independent Core command contracts, strict chat/user allowlisting, per-chat rate limiting, stale-message rejection, and HTML-safe formatting.
+- [x] Add `/status`, `/incident`, `/help`, `/plan-reboot`, and `/cancel-reboot`.
+- [x] Commit reboot markers through the existing `IRecoveryStateStore` generation compare-and-swap; reject missing/corrupt state and an absent boot baseline.
+- [x] Add Worker Long Polling listener with one shared `ITelegramBotClient`, direct interactive replies, pending-update drop, command menu registration, and throttled polling diagnostics.
+- [x] Keep Telegram token encrypted with the existing DPAPI CurrentUser mechanism; interactive mode is opt-in and defaults to disabled.
+- [ ] Pass Linux Core assertions and Windows Worker build/smoke-test on the Stage 5.5 branch.
+- [ ] Review target-host configuration and service identity before any ObserveOnly deployment.
+
+`/reset-critical` is intentionally deferred until after Stage 6 operational validation. Telegram commands never invoke SCM directly; reboot commands only update the durable one-time marker.
+
+**Acceptance:** Core and Worker CI pass, including generation-conflict, stale-message, authorization, HTML-encoding, and no-network listener smoke tests. No production deployment is included.
 
 ## Stage 6 — Operational validation
 

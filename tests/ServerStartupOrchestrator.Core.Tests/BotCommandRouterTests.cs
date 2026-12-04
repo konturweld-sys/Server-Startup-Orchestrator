@@ -16,7 +16,9 @@ public static class BotCommandRouterTests
         ("Unauthorized chat is silently ignored", UnauthorizedChatIsIgnored),
         ("Status reads the published snapshot without probing", StatusUsesPublishedSnapshot),
         ("Plan reboot commits marker with next generation", PlanRebootCommitsMarker),
+        ("Plan reboot rejects duration above configured maximum", PlanRebootRejectsMaximumExceeded),
         ("Plan reboot rejects missing boot baseline", PlanRebootRejectsMissingBaseline),
+        ("Incident command returns persisted incident details", IncidentCommandReturnsDetails),
         ("Stale message is rejected before state mutation", StaleMessageIsRejected),
         ("Status diagnostics are HTML encoded", DiagnosticsAreHtmlEncoded),
         ("Cancel without marker does not write or increment generation", CancelWithoutMarkerIsNoOp),
@@ -60,6 +62,29 @@ public static class BotCommandRouterTests
         Equal("boot-1", store.Snapshot.ActiveRebootMarker!.ExpectedPreviousBootId);
         Equal(Now.AddMinutes(15), store.Snapshot.ActiveRebootMarker.ExpiresAtUtc);
         Equal("Windows patching", store.Snapshot.ActiveRebootMarker.Reason);
+    }
+
+    private static void PlanRebootRejectsMaximumExceeded()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/plan-reboot 121")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.IsError);
+        Equal(0, store.SaveCount);
+        Equal(1L, store.Snapshot!.Generation);
+    }
+
+    private static void IncidentCommandReturnsDetails()
+    {
+        var store = new MemoryStore(CreateState(withBaseline: true, withIncident: true));
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/incident gitea")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Contains("Карточка инцидента", response.ReplyText);
+        Contains("Generation: 1", response.ReplyText);
+        Contains("Попыток Issued: 0", response.ReplyText);
     }
 
     private static void PlanRebootRejectsMissingBaseline()
@@ -146,11 +171,15 @@ public static class BotCommandRouterTests
         var baseline = withBaseline
             ? new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1)
             : null;
+        var incidents = new Dictionary<string, RecoveryIncidentState>(StringComparer.OrdinalIgnoreCase);
+        if (withIncident)
+            incidents["gitea"] = RecoveryIncidentState.StartNewIncident(Now.AddMinutes(-10));
+
         return new RecoveryStateSnapshot(
             RecoveryStateSnapshot.CurrentSchemaVersion,
             1,
             Now,
-            new Dictionary<string, RecoveryIncidentState>(StringComparer.OrdinalIgnoreCase),
+            incidents,
             new Dictionary<string, RecoveryActionIntent>(StringComparer.OrdinalIgnoreCase),
             baseline);
     }

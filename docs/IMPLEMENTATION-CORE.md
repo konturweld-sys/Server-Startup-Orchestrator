@@ -88,7 +88,21 @@ Recovery accounting, durable atomic persistence, OS boot reconciliation, retryab
 
 These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
 
-## 8. Build and verification gate
+## 8. Interactive Telegram command gateway — Stage 5.5
+
+The Core command boundary is implemented independently of Telegram.Bot:
+
+- `RuntimeStatusSnapshotProvider` publishes a copied immutable projection with `Interlocked.Exchange`; readers use `Volatile.Read` and do not run probes.
+- `BotCommandRouter` enforces the configured administrator chat, optional user allowlist, per-chat rate limit, and Telegram message-age guard. It supports `/status`, `/incident`, `/help`, `/plan-reboot`, and `/cancel-reboot`.
+- All dynamic status and diagnostic text is HTML-encoded before Worker sends `ParseMode.Html`.
+- `RebootMarkerCoordinator` requires a Found, valid snapshot and trusted boot baseline. It saves through `IRecoveryStateStore.SaveAsync(next, expectedGeneration)`, retries one generation conflict by re-reading and rebuilding, and does not write when cancellation finds no active marker.
+- The incident schema stores only its latest reconciliation outcome; `/incident` reports that value and does not claim a full outcome history.
+
+Worker uses one Telegram client for Outbox delivery and Long Polling. Interactive replies are sent directly with a bounded timeout and are not written to the durable Outbox. Polling accepts Message updates only, drops pending updates on startup, and throttles Event Log diagnostics by exception type. The listener is opt-in via `EnableInteractiveCommands=false` by default. The token remains DPAPI-protected for the service identity.
+
+`/reset-critical` is deferred. No Telegram command calls SCM or performs a Windows reboot. Stage 5.5 CI verification is pending; Stage 6 remains an ObserveOnly target-host validation step and production deployment is not authorized.
+
+## 9. Build and verification gate
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json after workstation verification;

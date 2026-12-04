@@ -179,6 +179,11 @@ ComponentIds=
 Enabled=false
 EncryptedBotToken=
 AdminChatId=
+EnableInteractiveCommands=false
+AllowedUserIds=
+CommandRateLimitSeconds=3
+MaxCommandAgeSeconds=60
+MaxRebootMarkerMinutes=120
 RequestTimeoutSeconds=8
 DeliveryAttempts=3
 RetryIntervalSeconds=60
@@ -216,3 +221,19 @@ ActionPolicy=ObserveOnly
 ```
 
 The example deliberately uses `ObserveOnly` for both services. The component registry document records the proposed per-component policies and the evidence gaps that must be closed before any policy is enabled.
+
+## 5. Interactive Telegram command settings
+
+The following optional keys are accepted in `[Telegram]`:
+
+| Key | Default | Meaning |
+|---|---:|---|
+| `EnableInteractiveCommands` | `false` | Explicit opt-in to Long Polling commands |
+| `AllowedUserIds` | empty | Optional comma-separated positive Telegram user IDs; when set, both chat and sender must match |
+| `CommandRateLimitSeconds` | `3` | Minimum interval between commands from one chat (1–60) |
+| `MaxCommandAgeSeconds` | `60` | Maximum age allowed for a Telegram message relative to orchestrator startup |
+| `MaxRebootMarkerMinutes` | `120` | Maximum planned-reboot marker lifetime (1–1440) |
+
+Interactive mode requires `Enabled=true`, an existing DPAPI-protected `EncryptedBotToken`, and a numeric `AdminChatId`. The token is never accepted in plaintext. `AllowedUserIds` is optional; if empty, the exact administrator chat ID remains the authorization boundary.
+
+The Worker uses Telegram's message timestamp for stale-message checks and drops pending updates when Long Polling starts. `/plan-reboot` and `/cancel-reboot` only update the generation-checked recovery JSON snapshot; they do not issue an OS reboot or call SCM. Interactive responses are sent directly to the initiating chat and are not placed in the notification Outbox.

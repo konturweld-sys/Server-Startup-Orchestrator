@@ -134,12 +134,14 @@ var tests = new (string Name, Action Run)[]
     ("Unauthorized chat is silently ignored", BotCommandRouterTests.All[0].Run),
     ("Status reads the published snapshot without probing", BotCommandRouterTests.All[1].Run),
     ("Plan reboot commits marker with next generation", BotCommandRouterTests.All[2].Run),
-    ("Plan reboot rejects missing boot baseline", BotCommandRouterTests.All[3].Run),
-    ("Stale message is rejected before state mutation", BotCommandRouterTests.All[4].Run),
-    ("Status diagnostics are HTML encoded", BotCommandRouterTests.All[5].Run),
-    ("Cancel without marker does not write or increment generation", BotCommandRouterTests.All[6].Run),
-    ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[7].Run),
-    ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[8].Run)
+    ("Plan reboot rejects duration above configured maximum", BotCommandRouterTests.All[3].Run),
+    ("Plan reboot rejects missing boot baseline", BotCommandRouterTests.All[4].Run),
+    ("Incident command returns persisted incident details", BotCommandRouterTests.All[5].Run),
+    ("Stale message is rejected before state mutation", BotCommandRouterTests.All[6].Run),
+    ("Status diagnostics are HTML encoded", BotCommandRouterTests.All[7].Run),
+    ("Cancel without marker does not write or increment generation", BotCommandRouterTests.All[8].Run),
+    ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[9].Run),
+    ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[10].Run)
 };
 
 var failures = new List<string>();

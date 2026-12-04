@@ -190,7 +190,7 @@ public sealed class OrchestratorRuntimeLoop(
         }
 
         var components = new List<ComponentRuntimeStatusItem>();
-        foreach (var component in _configuration.Components.Where(item => item.Enabled))
+        foreach (var component in _configuration.Components)
         {
             observations.TryGetValue(component.Id, out var fact);
             RecoveryIncidentState? incident = null;

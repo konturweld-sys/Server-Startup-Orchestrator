@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 79 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 86 checks. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -24,7 +24,7 @@ Coverage includes:
 - component registry loading, dependency order and reference checks, component ID and probe-specific field validation, unsupported action policies, strict enum names, malformed list rejection, and explicit endpoint requirements for ApplicationEndpoint components; semantic validation of the committed 11-component sample INI;
 - empty and invalid recovery snapshots, stable incident IDs/start times across retries, Prepared versus Issued attempt accounting, immutable completion/Critical transitions, crash reconciliation for Prepared/Issued actions, Healthy closure, ambiguous-action manual review, and monotonic UTC transition timestamps;
 - JSON file-store missing-state behavior, durable snapshot round-trip, atomic generation replacement, stale-generation rejection, corrupt JSON rejection, and invalid-snapshot refusal;
-- coordinator-level persistence of Prepared, Issued, completed, and Healthy-close transitions before returning to the caller.
+- coordinator-level persistence ordering before the caller may execute a side effect; preservation of an Issued intent when the side-effect call throws; write-failure and generation-conflict fail-closed behavior; incident identity/attempt restoration after coordinator recreation; resume-observation behavior for an interrupted Issued action; and corrupt-storage rejection.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

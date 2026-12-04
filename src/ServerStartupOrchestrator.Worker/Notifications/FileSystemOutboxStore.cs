@@ -18,9 +18,10 @@ public sealed class FileSystemOutboxStore
     private readonly string _directory;
     private readonly string _corruptedDirectory;
     private readonly int _maximumFiles;
+    private readonly Action<string>? _corruptionReporter;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public FileSystemOutboxStore(string directory, int maximumFiles = 2000)
+    public FileSystemOutboxStore(string directory, int maximumFiles = 2000, Action<string>? corruptionReporter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (maximumFiles < 1)
@@ -29,6 +30,7 @@ public sealed class FileSystemOutboxStore
         _directory = Path.GetFullPath(directory);
         _corruptedDirectory = Path.Combine(_directory, "Corrupted");
         _maximumFiles = maximumFiles;
+        _corruptionReporter = corruptionReporter;
     }
 
     public string DirectoryPath => _directory;
@@ -162,7 +164,7 @@ public sealed class FileSystemOutboxStore
                         FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
                     var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
                         input, JsonOptions, cancellationToken).ConfigureAwait(false);
-                    if (envelope?.Event.Severity != OrchestratorEventSeverity.Critical)
+                    if (envelope?.Event?.Severity != OrchestratorEventSeverity.Critical)
                     {
                         victim = path;
                         break;
@@ -205,7 +207,7 @@ public sealed class FileSystemOutboxStore
         Directory.CreateDirectory(_corruptedDirectory);
         var target = Path.Combine(_corruptedDirectory,
             $"{Path.GetFileNameWithoutExtension(sourcePath)}_{Guid.NewGuid():N}.corrupt");
-        File.Move(sourcePath, target, overwrite: false);
+        File.Move(sourcePath, target, overwrite: false);\n        _corruptionReporter?.Invoke($"Corrupted outbox record quarantined: {Path.GetFileName(sourcePath)}.");
     }
 
     private static void ValidateFileName(string fileName)

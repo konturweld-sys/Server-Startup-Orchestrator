@@ -66,7 +66,9 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.\n- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.\n- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (124 checks; latest GitHub Actions run passed).
+- `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
+- `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory outbox.
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (124 checks; latest GitHub Actions run passed).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`

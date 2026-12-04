@@ -86,10 +86,14 @@ Implemented in Core:
 - restart reconciliation decisions;
 - store interface and generation-conflict contract.
 
+Implemented:
+- platform-neutral `JsonFileRecoveryStateStore` with same-directory temporary writes, write-through I/O, `Flush(true)`, atomic replacement, exclusive lock file, and expected-generation compare-and-swap;
+- strict snapshot validation on load and save;
+- fail-closed exception for corrupt JSON or invalid snapshot state.
+
 Still pending:
-- Windows durable file-store implementation;
-- serialization format and schema migration policy;
-- file locking/atomic replacement and ACL enforcement;
+- Windows service identity and restrictive state-directory/file ACL provisioning;
+- schema migration policy and operational backup/retention configuration;
 - integration of store transitions with the future SCM adapter;
 - operational tests for process termination at every transaction boundary.
 

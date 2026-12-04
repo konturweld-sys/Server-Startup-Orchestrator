@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 59 dependency-free automated assertions are committed. GitHub Actions built Core and passed all 59 assertions, including the committed sample INI, with .NET SDK 10.0.404. Development-workstation verification and exact local SDK pinning remain pending.
+**Current stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window and state evaluators, and 71 dependency-free automated assertions are committed. The 59-assertion Core baseline passed in GitHub Actions with .NET SDK 10.0.404; recovery persistence/reconciliation additions are awaiting CI verification. Development-workstation verification and exact local SDK pinning remain pending.
 
 ## Stage 0 — Repository and design baseline
 
@@ -66,8 +66,9 @@
 - [x] Implement pure dependency graph validation and runtime registry integration.
 - [ ] Implement serialized per-component recovery.
 - [x] Implement pure three-attempt accounting, cooldown gating, persistent-state validation, Critical latching, and watchdog-confirmed incident closure.
-- [ ] Implement durable atomic persistence and action reconciliation after controller restart.
-- [ ] Persist incident/retry state across service restarts.
+- [x] Define versioned recovery snapshots, invariant validation, immutable transitions, store interface, and safe restart-reconciliation decisions in Core.
+- [ ] Implement the Windows durable file store, atomic replacement, ACLs, and SCM reconciliation integration.
+- [ ] Persist incident/retry state across service restarts using the Windows file-store adapter.
 - [ ] Continue independent monitoring after a critical failure.
 
 **Acceptance:** automated tests cover dependency failure, retry exhaustion, Critical persistence/recovery, maintenance pause, and unrelated component continuity.

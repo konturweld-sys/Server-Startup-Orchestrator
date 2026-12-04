@@ -300,7 +300,7 @@ static void InvalidComponentIdIsRejected()
 static void IssuedStartIncrementsAttemptCount()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
-        RecoveryIncidentState.StartNewIncident(),
+        RecoveryIncidentState.StartNewIncident(Now()),
         RetryPolicy(),
         Now());
 
@@ -313,7 +313,7 @@ static void IssuedStartIncrementsAttemptCount()
 static void InProgressAttemptPreventsDuplicate()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
-        RecoveryIncidentState.StartNewIncident(),
+        RecoveryIncidentState.StartNewIncident(Now()),
         RetryPolicy(),
         Now());
 
@@ -323,12 +323,11 @@ static void InProgressAttemptPreventsDuplicate()
 
 static void RecoveryCooldownBlocksRetry()
 {
-    var state = new RecoveryIncidentState(
-        AttemptsIssued: 1,
-        IsOpen: true,
-        IsCritical: false,
-        AttemptInProgress: false,
-        LastAttemptUtc: Now().AddSeconds(-10));
+    var state = RecoveryIncidentState.StartNewIncident(Now().AddMinutes(-1)) with
+    {
+        AttemptsIssued = 1,
+        LastAttemptUtc = Now().AddSeconds(-10)
+    };
 
     Equal(RecoveryAttemptDecision.Cooldown,
         RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now()));
@@ -336,7 +335,7 @@ static void RecoveryCooldownBlocksRetry()
 
 static void ThirdUnsuccessfulAttemptLatchesCritical()
 {
-    var state = RecoveryIncidentState.StartNewIncident();
+    var state = RecoveryIncidentState.StartNewIncident(Now());
 
     for (var attempt = 0; attempt < RetryPolicy().MaxAttempts; attempt++)
     {
@@ -358,7 +357,7 @@ static void ThirdUnsuccessfulAttemptLatchesCritical()
 
 static void HealthyConfirmationClosesIncident()
 {
-    var state = RecoveryIncidentState.StartNewIncident();
+    var state = RecoveryIncidentState.StartNewIncident(Now());
 
     for (var attempt = 0; attempt < 2; attempt++)
     {
@@ -382,7 +381,7 @@ static void HealthyConfirmationClosesIncident()
 static void ManualRecoveryClosesInProgressAttempt()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
-        RecoveryIncidentState.StartNewIncident(),
+        RecoveryIncidentState.StartNewIncident(Now()),
         RetryPolicy(),
         Now());
 
@@ -908,12 +907,12 @@ static void ExpiredPreparedActionRequiresReview()
 
 static void SnapshotRejectsUnmatchedInProgressIncident()
 {
-    var incident = new RecoveryIncidentState(
-        AttemptsIssued: 1,
-        IsOpen: true,
-        IsCritical: false,
-        AttemptInProgress: true,
-        LastAttemptUtc: Now());
+    var incident = RecoveryIncidentState.StartNewIncident(Now()) with
+    {
+        AttemptsIssued = 1,
+        AttemptInProgress = true,
+        LastAttemptUtc = Now()
+    };
     var snapshot = new RecoveryStateSnapshot(
         RecoveryStateSnapshot.CurrentSchemaVersion,
         1,
@@ -1036,12 +1035,11 @@ ActionPolicy=ObserveOnly
 
 static void InconsistentRetryStateFailsClosed()
 {
-    var corrupted = new RecoveryIncidentState(
-        AttemptsIssued: 2,
-        IsOpen: true,
-        IsCritical: false,
-        AttemptInProgress: false,
-        LastAttemptUtc: null);
+    var corrupted = RecoveryIncidentState.StartNewIncident(Now()) with
+    {
+        AttemptsIssued = 2,
+        LastAttemptUtc = null
+    };
 
     Equal(RecoveryAttemptDecision.InvalidState,
         RecoveryAttemptEvaluator.Evaluate(corrupted, RetryPolicy(), Now()));

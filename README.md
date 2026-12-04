@@ -4,7 +4,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** 1 — safe application skeleton. The platform-neutral Core domain now includes readiness and load-window evaluation, state projection, dependency-graph validation, and recovery-attempt accounting. A dependency-free assertion runner and .NET 10 GitHub Actions build/test workflow are committed. Windows adapters and the Worker Service host are not yet implemented. Build/test verification is pending the CI run and the development-workstation check.
+**Stage:** 1 — safe application skeleton. The platform-neutral Core domain now includes readiness and load-window evaluation, state projection, dependency-graph validation, recovery-attempt accounting, and strict INI syntax parsing. A dependency-free assertion runner and .NET 10 GitHub Actions build/test workflow are committed. Windows adapters and the Worker Service host are not yet implemented. Build/test verification is pending the CI run and the development-workstation check.
 
 The platform-neutral Core project is located at `src/ServerStartupOrchestrator.Core`. The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -12,7 +12,7 @@ The platform-neutral Core project is located at `src/ServerStartupOrchestrator.C
 
 - `docs/IMPLEMENTATION-CORE.md` — implementation boundaries and build gates.
 - `src/ServerStartupOrchestrator.Core` — domain, readiness-probe contracts, load-window/state evaluators, dependency-graph validation, and recovery-attempt accounting.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (29 assertions; not yet executed locally).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks (38 assertions; not yet executed locally).
 - `.github/workflows/core-ci.yml` — .NET 10 CI build and assertion runner.
 
 ## Approved operating principles

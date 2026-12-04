@@ -8,5 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ServerStartupOrchestrator.Core/ServerStartupOrchestrator.Core.csproj" />
+    <None Include="../../config/ServerStartupOrchestrator.example.ini"
+          Link="ServerStartupOrchestrator.example.ini"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

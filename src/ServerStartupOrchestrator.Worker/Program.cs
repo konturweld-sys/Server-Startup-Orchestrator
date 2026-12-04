@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;\nusing Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Runtime;
 using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;

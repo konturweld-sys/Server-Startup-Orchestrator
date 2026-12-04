@@ -18,6 +18,7 @@ public static class RecoveryStateTransition
     {
         EnsureValidSnapshot(snapshot);
         EnsureUtc(preparedAtUtc, nameof(preparedAtUtc));
+        EnsureNotBeforeSnapshot(snapshot, preparedAtUtc);
 
         if (!RecoveryStateSnapshotValidator.IsValidComponentId(componentId))
             throw new ArgumentException("Component ID must use lowercase kebab-case.", nameof(componentId));
@@ -51,6 +52,7 @@ public static class RecoveryStateTransition
     {
         EnsureValidSnapshot(snapshot);
         EnsureUtc(issuedAtUtc, nameof(issuedAtUtc));
+        EnsureNotBeforeSnapshot(snapshot, issuedAtUtc);
 
         if (!snapshot.PendingActions.TryGetValue(componentId, out var intent) ||
             intent.ActionId != actionId ||
@@ -96,6 +98,9 @@ public static class RecoveryStateTransition
         if (!snapshot.Incidents.TryGetValue(componentId, out var incident))
             throw new InvalidOperationException($"Recovery incident '{componentId}' was not found.");
 
+        if (intent.IssuedAtUtc is not { } issuedAt || completedAtUtc < issuedAt)
+            throw new ArgumentOutOfRangeException(nameof(completedAtUtc), "Completion timestamp cannot precede issue time.");
+
         var updatedIncident = RecoveryAttemptEvaluator.CompleteAttempt(
             incident, outcome, policy);
 
@@ -119,6 +124,7 @@ public static class RecoveryStateTransition
     {
         EnsureValidSnapshot(snapshot);
         EnsureUtc(healthyAtUtc, nameof(healthyAtUtc));
+        EnsureNotBeforeSnapshot(snapshot, healthyAtUtc);
 
         if (!snapshot.Incidents.TryGetValue(componentId, out var incident) || !incident.IsOpen)
             throw new InvalidOperationException($"No open recovery incident exists for '{componentId}'.");
@@ -145,6 +151,12 @@ public static class RecoveryStateTransition
     {
         if (value.Offset != TimeSpan.Zero)
             throw new ArgumentException("Timestamp must be UTC.", parameterName);
+    }
+
+    private static void EnsureNotBeforeSnapshot(RecoveryStateSnapshot snapshot, DateTimeOffset value)
+    {
+        if (value < snapshot.SavedAtUtc)
+            throw new ArgumentOutOfRangeException(nameof(value), "Recovery-state transition timestamps must be monotonic.");
     }
 
     private static Dictionary<string, T> Copy<T>(IReadOnlyDictionary<string, T> source) =>

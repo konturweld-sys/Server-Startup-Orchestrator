@@ -18,7 +18,8 @@ internal static class StartupReconciliationPipelineTests
         ("Unknown component fact keeps startup gate closed", UnknownFactKeepsGateClosed),
         ("Persistence failure during reconciliation keeps SCM blocked", PersistenceFailureKeepsGateClosed),
         ("Initial baseline completes observation-only first pass", InitialBaselineObservationOnly),
-        ("Running but not ready remains persisted and gated without another start", RunningNotReadyRemainsGated)
+        ("Running but not ready remains persisted and gated without another start", RunningNotReadyRemainsGated),
+        ("Unresolved prerequisite keeps its dependent component gated", UnresolvedPrerequisiteBlocksDependent)
     ];
 
     private static void PreparedRunningReady()
@@ -114,6 +115,47 @@ internal static class StartupReconciliationPipelineTests
             "Prepared observation incorrectly incremented attempt count.");
     }
 
+
+    private static void UnresolvedPrerequisiteBlocksDependent()
+    {
+        var sqlIncident = RecoveryIncidentState.StartNewIncident(Now.AddMinutes(-3));
+        var appIncident = RecoveryIncidentState.StartNewIncident(Now.AddMinutes(-2));
+        var baseline = new BootBaselineState("boot-A", BootTime, Now.AddMinutes(-30), 4);
+        var store = new TestStore
+        {
+            Snapshot = new RecoveryStateSnapshot(2, 5, Now.AddSeconds(-1),
+                new Dictionary<string, RecoveryIncidentState>
+                {
+                    ["sql-default"] = sqlIncident,
+                    ["gitea"] = appIncident
+                },
+                new Dictionary<string, RecoveryActionIntent>(), baseline)
+        };
+        var observer = new MapObserver(new Dictionary<string, ComponentObservedFact>
+        {
+            ["sql-default"] = new("sql-default", ServiceStatus.Unknown, ReadinessStatus.Unknown, ObservedAt),
+            ["gitea"] = Fact(ServiceStatus.Running, ReadinessStatus.Ready)
+        });
+        var dependencies = new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            ["gitea"] = new[] { "sql-default" }
+        };
+        var pipeline = new StartupReconciliationPipeline(
+            new BootReconciliationCoordinator(store),
+            new RecoveryStateCoordinator(store),
+            observer,
+            Policy,
+            dependencies);
+        var gate = pipeline.RunAsync(
+            new SystemBootSnapshot(true, "boot-A", BootTime, Now),
+            CancellationToken.None).GetAwaiter().GetResult();
+
+        Check(!gate.CanExecuteScmCommands, "Dependent component was allowed through an unresolved prerequisite.");
+        Check(gate.UnresolvedComponentIds.Contains("sql-default") &&
+              gate.UnresolvedComponentIds.Contains("gitea"),
+            "Unresolved prerequisite and its dependent were not both gated.");
+    }
+
     private static StartupGateState Run(TestStore store, IComponentFactObserver observer)
     {
         var boot = new BootReconciliationCoordinator(store);
@@ -173,6 +215,12 @@ internal static class StartupReconciliationPipelineTests
             CallCount++;
             return Task.FromResult(fact);
         }
+    }
+
+    private sealed class MapObserver(IReadOnlyDictionary<string, ComponentObservedFact> facts) : IComponentFactObserver
+    {
+        public Task<ComponentObservedFact> ObserveAsync(string componentId, CancellationToken ct) =>
+            Task.FromResult(facts[componentId]);
     }
 
     private sealed class TestStore : IRecoveryStateStore

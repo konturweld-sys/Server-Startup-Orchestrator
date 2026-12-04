@@ -37,7 +37,8 @@ internal static class WindowsOutboxSelfTests
         var files = Directory.GetFiles(temp.Path, "*.json");
         var allJson = string.Join("\n", files.Select(File.ReadAllText));
         if (allJson.Contains("super secret", StringComparison.Ordinal) ||
-            allJson.Contains("other-secret", StringComparison.Ordinal) ||\n            allJson.Contains("semi;colon secret", StringComparison.Ordinal) ||
+            allJson.Contains("other-secret", StringComparison.Ordinal) ||
+            allJson.Contains("semi;colon secret", StringComparison.Ordinal) ||
             allJson.Contains("123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk", StringComparison.Ordinal))
             throw new InvalidOperationException("A diagnostic secret was written to the Outbox.");
 

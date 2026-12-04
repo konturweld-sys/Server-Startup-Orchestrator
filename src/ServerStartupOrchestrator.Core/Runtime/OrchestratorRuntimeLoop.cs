@@ -47,8 +47,23 @@ public sealed class OrchestratorRuntimeLoop(
         if (stabilization > TimeSpan.Zero)
             await _clock.DelayAsync(stabilization, cancellationToken).ConfigureAwait(false);
 
-        var bootSnapshot = await _boot.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        var gate = await _startup.RunAsync(bootSnapshot, cancellationToken).ConfigureAwait(false);
+        StartupGateState gate;
+        try
+        {
+            var bootSnapshot = await _boot.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            gate = await _startup.RunAsync(bootSnapshot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            gate = new StartupGateState(false, false, false, RestartKind.Indeterminate,
+                new HashSet<string>(_configuration.Components.Where(component => component.Enabled)
+                    .Select(component => component.Id), StringComparer.OrdinalIgnoreCase),
+                "Initial startup reconciliation failed: " + exception.Message);
+        }
         PublishGateEvent(gate);
 
         while (!cancellationToken.IsCancellationRequested)

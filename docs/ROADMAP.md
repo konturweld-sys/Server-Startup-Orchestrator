@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current stage:** 0 — repository, functional specification, state machine, INI contract, component registry, and development/deployment boundary recorded.
+**Current stage:** 0 — repository and design baseline, including component state machine, INI contract, component registry, and uniform readiness-probe contract.
 
 ## Stage 0 — Repository and design baseline
 
@@ -11,6 +11,7 @@
 - [x] Define strict INI configuration contract and fail-closed validation requirements.
 - [x] Create a sample INI with dry-run enabled and all service-control actions disabled.
 - [x] Inventory monitored components, known probes, and evidence-backed dependency edges.
+- [x] Define uniform readiness probe result semantics, timeout/cancellation, aggregation, freshness, and security boundaries.
 - [x] Separate development workstation requirements from production runtime/deployment requirements.
 - [ ] Verify the development workstation's Visual Studio version and .NET 10 SDK.
 - [ ] Select and record the exact .NET SDK patch version; then pin it in `global.json`.
@@ -34,6 +35,7 @@
 ## Stage 2 — Read-only monitoring
 
 - [ ] Implement Windows service state inspection.
+- [ ] Implement the uniform asynchronous probe contract, bounded scheduler, cancellation, freshness, and aggregation.
 - [ ] Implement process and TCP probes.
 - [ ] Implement SQL readiness probes for both SQL instances.
 - [ ] Implement RabbitMQ readiness probe.
@@ -41,7 +43,7 @@
 - [ ] Implement Gitea HTTP readiness probe.
 - [ ] Investigate vendor-supported readiness probes for PDM/Manage components.
 
-**Acceptance:** reports readiness accurately in dry-run mode; no start/stop/restart actions are executed.
+**Acceptance:** reports readiness accurately in dry-run mode; stale or indeterminate results are never treated as Ready; no start/stop/restart actions are executed.
 
 ## Stage 3 — Telegram and secure configuration
 

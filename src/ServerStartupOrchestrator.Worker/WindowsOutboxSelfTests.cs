@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ServerStartupOrchestrator.Core.Notifications;
 using ServerStartupOrchestrator.Worker.Notifications;
+using Telegram.Bot;
 
 namespace ServerStartupOrchestrator.Worker;
 
@@ -111,7 +112,10 @@ internal static class WindowsOutboxSelfTests
 
         var handler = new RateLimitThenSuccessHandler();
         using var client = new HttpClient(handler);
-        var sender = new TelegramOutboxSender(store, client, "test-token-never-logged", "12345",
+        var telegramClient = new TelegramBotClient(
+            new TelegramBotClientOptions("test-token-never-logged") { RetryThreshold = 0, RetryCount = 1 },
+            client);
+        var sender = new TelegramOutboxSender(store, telegramClient, "12345",
             TimeSpan.FromSeconds(3), NullLogger<TelegramOutboxSender>.Instance);
 
         await sender.StartAsync(CancellationToken.None).ConfigureAwait(false);
@@ -235,7 +239,7 @@ ActionPolicy=ObserveOnly
             SecondRequest.TrySetResult();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("{\"ok\":true,\"result\":{}}")
+                Content = new StringContent("{\"ok\":true,\"result\":{\"message_id\":1,\"date\":1730000000,\"chat\":{\"id\":12345,\"type\":\"private\"}}}")
             });
         }
     }

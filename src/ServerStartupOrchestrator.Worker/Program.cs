@@ -6,6 +6,7 @@ using ServerStartupOrchestrator.Core.Scheduling;
 using ServerStartupOrchestrator.Worker;
 using ServerStartupOrchestrator.Worker.Boot;
 using ServerStartupOrchestrator.Worker.Load;
+using ServerStartupOrchestrator.Worker.Notifications;
 using ServerStartupOrchestrator.Worker.Probes;
 using ServerStartupOrchestrator.Worker.Services;
 

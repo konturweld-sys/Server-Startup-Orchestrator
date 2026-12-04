@@ -48,9 +48,7 @@ public sealed class WindowsBootInfoProvider : ISystemBootSnapshotProvider
         {
             throw;
         }
-        catch (Exception exception) when (exception is EventLogException or UnauthorizedAccessException or
-            InvalidOperationException or System.ComponentModel.Win32Exception or
-            IOException or ArgumentException)
+        catch (Exception)
         {
             return ValueTask.FromResult(Unreliable(now));
         }

@@ -68,7 +68,7 @@ internal static class BootReconciliationCoordinatorTests
             new Dictionary<string, RecoveryIncidentState>(), new Dictionary<string, RecoveryActionIntent>(), baseline);
         var store = new SpyStore { Snapshot = original };
         var outcome = new BootReconciliationCoordinator(store).ReconcileAsync(
-            Current("boot-A", Now.AddMinutes(1)), default).AsTask().GetAwaiter().GetResult();
+            Current("boot-A", Now.AddMinutes(1)) with { IsReliable = false }, default).AsTask().GetAwaiter().GetResult();
         Check(!outcome.IsBootStateCommitted, "Unreliable boot evidence was committed.");
         Check(store.SaveCount == 0, "Indeterminate classification wrote to storage.");
         Check(ReferenceEquals(original, store.Snapshot), "Prior baseline was overwritten.");

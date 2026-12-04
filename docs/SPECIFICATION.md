@@ -11,7 +11,7 @@ Provide ordered startup, continuous readiness monitoring, and bounded recovery f
 - The orchestrator runs as a separate, continuously running Windows service.
 - It performs an initial startup reconciliation and then periodic monitoring.
 - Default monitoring interval: 30 seconds.
-- It starts only components that are stopped and whose prerequisites are ready.
+- It starts only components that are stopped and whose prerequisites are ready, subject to the component action policy and global safety gates.
 - A running but not-ready component is rechecked before recovery is considered.
 - A component failure must not trigger a blanket restart of unrelated components.
 - After three unsuccessful recovery attempts, record a critical failure and continue monitoring independent components.
@@ -27,7 +27,8 @@ Approved baseline values:
 | SQL probe timeout | 5 seconds |
 | RabbitMQ probe timeout | 10 seconds |
 | Gitea HTTP probe timeout | 5 seconds |
-| Service start/readiness allowance | 120 seconds (must be configurable and separately modeled) |
+| Service start timeout | 60 seconds (configurable) |
+| Application-readiness timeout | 120 seconds (configurable, separate from service start timeout) |
 | Recovery attempts | 3 |
 | Delay between attempts | 30 seconds |
 | Cooldown after exhausted attempts | 300 seconds |
@@ -44,6 +45,8 @@ When recovery attempts are exhausted:
 If a dependency is unavailable, do not start its dependent component. Recover the dependency first, then re-evaluate dependents.
 
 The orchestrator must not continuously restart a component in a tight loop. Cooldown and retry state must be persisted or otherwise protected against service restarts causing immediate retry storms.
+
+For the initial release, `StartIfStopped` is the only proposed automated service-control action. A Running-but-Degraded service is observed and reported; it is not automatically stopped, restarted, or terminated. Every action remains blocked by global dry-run/action gates until separately authorized.
 
 ## 4. Notification and logging order
 
@@ -64,13 +67,21 @@ All operational settings are to be provided through an INI file at:
 
 `C:\ProgramData\ServerStartupOrchestrator\ServerStartupOrchestrator.ini`
 
-Approved sections:
+The configuration contract is documented in `docs/INI-CONFIGURATION.md`; the safe example is `config/ServerStartupOrchestrator.example.ini`.
 
-- `[General]` — enablement, polling interval, startup timeout, retry count, retry interval, cooldown.
-- `[Telegram]` — enablement, encrypted bot token, administrator chat ID, request timeout, delivery attempts, retry interval.
-- `[Logging]` — Windows Event Log switch, file logging switch, log directory.
+Supported section families:
 
-The bot token is stored encrypted using Windows DPAPI. The repository and INI template must contain only an empty placeholder or clearly marked sample ciphertext, never a real token.
+- `[General]` — controller enablement, dry-run and global action gates, polling, timeouts, retry limits, cooldown, state directory.
+- `[Maintenance]` — global or selected-component maintenance pause.
+- `[Telegram]` — enablement, encrypted bot token, administrator chat ID, request timeout, delivery attempts, retry interval, durable queue directory.
+- `[Logging]` — Windows Event Log and file logging switches, log directory, level, and rotation limits.
+- `[Component.<id>]` — component kind, SCM service/process identity, required/optional dependencies, named probes, and action policy.
+
+Configuration validation must be strict and fail closed. Unknown keys, duplicate keys/sections, unknown component IDs, invalid dependency references, graph cycles, invalid values, and unsupported action policies must prevent automated actions. A malformed reload must never partially replace the last known-good configuration.
+
+Global safety defaults are `DryRun=true` and `ActionsEnabled=false`. A component's action policy cannot override either gate. All components in the committed sample configuration use `ObserveOnly`.
+
+The bot token is stored encrypted using Windows DPAPI. The repository and INI template must contain only an empty placeholder, never a real token or usable ciphertext.
 
 The DPAPI protection scope, service identity, and secure token-provisioning workflow must be finalized before implementing credential handling. The service must not depend on a plaintext token in command-line arguments, environment variables, logs, or files.
 
@@ -83,6 +94,7 @@ Without explicit user authorization, the orchestrator must not:
 - change ports or application configuration;
 - install, remove, or reconfigure production services;
 - stop or restart healthy services;
+- stop, restart, or terminate Running-but-Degraded services under the initial policy;
 - create a second RAS service or startup mechanism;
 - change the installed 1C platform from 8.3.12.1529.
 
@@ -92,19 +104,21 @@ A maintenance/pause mode must be available so that intentional administrator mai
 
 | Component | Known readiness evidence | Dependency status |
 |---|---|---|
-| SQL Server `MSSQLSERVER` | Successful `sqlcmd` query; TCP 1433 | Root dependency |
-| SQL Server `SQLEXPRESS` | Successful `sqlcmd` query; dynamic TCP port read from SQL registry configuration | Independent SQL instance |
-| RabbitMQ | `rabbitmq-diagnostics -q check_running` | No application dependency confirmed yet |
+| SQL Server `MSSQLSERVER` | Successful SQL query; TCP 1433 | Root dependency |
+| SQL Server `SQLEXPRESS` | Successful SQL query; dynamic TCP port read from SQL registry configuration | Independent root |
+| RabbitMQ | `rabbitmq-diagnostics -q check_running` | No application dependency confirmed |
 | 1C agent | Service and TCP 1540 | Exact SQL dependency to confirm |
-| 1C cluster manager | `rmngr.exe` and TCP 1541 | 1C agent |
-| 1C RAS | Existing service `1C_RAS_8.3.12.1529` and TCP 1545 | 1C agent |
-| 1C worker | `rphost.exe` and a listening port in 1560–1591 | Cluster manager |
+| 1C cluster manager | `rmngr.exe` and TCP 1541 | Owned/managed by 1C agent |
+| 1C RAS | Existing service `1C_RAS_8.3.12.1529` and TCP 1545 | Operational relationship with agent; strict startup gating to confirm |
+| 1C worker | `rphost.exe` and a listening port in 1560–1591 | Managed by cluster manager |
 | SOLIDWORKS PDM Archive Server | `ArchiveServerService`, process, TCP 3030 | SQL dependency to confirm |
-| SOLIDWORKS PDM Database Server | `ConisioDbServer` service and process | SQL dependency to confirm; no listener was observed |
-| SOLIDWORKS Manage Email Server | `EmailServerService` service and process | Exact dependencies and application probe to confirm |
+| SOLIDWORKS PDM Database Server | `ConisioDbServer` and process | SQL dependency to confirm; no listener was observed |
+| SOLIDWORKS Manage Email Server | `EmailServerService` and process | Dependencies and application probe to confirm |
 | Gitea | HTTP `/api/healthz` returns 200; TCP 3000 | `MSSQLSERVER` at `127.0.0.1:1433` |
 
-Service state and process existence alone are not sufficient application-readiness checks where a reliable application-level probe is available.
+The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`.
+
+Service state and process existence alone are not sufficient application-readiness checks where a reliable application-level probe is available. Managed processes must not be launched or terminated directly by the controller.
 
 ## 8. Verified environment facts
 
@@ -125,10 +139,12 @@ Service state and process existence alone are not sufficient application-readine
 ## 9. Outstanding design/verification items
 
 Before production implementation, resolve:
-- the exact SQL dependencies of each 1C/PDM/Manage component;
+- exact SQL dependencies of each 1C/PDM/Manage component;
 - a meaningful application-level readiness test for ConisioDbServer and EmailServerService;
-- the Gitea SQL connection readiness and authentication behavior under the service identity;
-- the worker-port detection method for 1C;
-- the service identity and DPAPI scope;
-- the token provisioning and chat-ID validation workflow;
-- maintenance mode semantics and safe behavior after controller restarts.
+- Gitea health endpoint semantics and SQL connection behavior under the eventual service identity;
+- worker-port/process correlation for 1C;
+- whether RAS must wait for the agent at startup or reconnects independently;
+- RabbitMQ diagnostic command availability under the least-privileged service identity;
+- service identity and DPAPI scope;
+- token provisioning and chat-ID validation workflow;
+- final per-component action authorization.

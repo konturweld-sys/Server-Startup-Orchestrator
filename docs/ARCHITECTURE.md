@@ -64,6 +64,7 @@ Suggested states:
 - Stopped
 - Starting
 - WaitingForReadiness
+- ReadinessUnknown
 - Ready
 - Degraded
 - BlockedByDependency

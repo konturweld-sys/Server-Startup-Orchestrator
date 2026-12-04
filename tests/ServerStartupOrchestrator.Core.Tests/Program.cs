@@ -609,6 +609,8 @@ WindowsEventLogEnabled=true
 Enabled=true
 Kind=WindowsService
 ServiceName=MSSQLSERVER
+SqlServer=127.0.0.1
+SqlDatabase=master
 ProbeSet=service-running,sql-query
 ActionPolicy=ObserveOnly
 
@@ -618,6 +620,8 @@ Kind=WindowsService
 ServiceName=gitea
 RequiredDependencies=sql-default
 ProbeSet=service-running,http-health
+HttpUrl=http://127.0.0.1:3000/api/healthz
+ExpectedHttpStatusCode=200
 ActionPolicy=ObserveOnly
 """;
 

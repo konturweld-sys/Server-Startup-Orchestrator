@@ -114,8 +114,10 @@ public sealed class TelegramOutboxSender(
             if (response.IsSuccessStatusCode && api?.Ok == true)
                 return SendResult.Delivered;
 
-            if (response.StatusCode == (HttpStatusCode)429 && api?.Parameters?.RetryAfter is > 0 and var seconds)
-                return SendResult.RateLimited(TimeSpan.FromSeconds(seconds));
+            var retryAfterSeconds = api?.Parameters?.RetryAfter;
+            if (response.StatusCode == (HttpStatusCode)429 &&
+                retryAfterSeconds.HasValue && retryAfterSeconds.Value > 0)
+                return SendResult.RateLimited(TimeSpan.FromSeconds(retryAfterSeconds.Value));
 
             return SendResult.Failed($"Http{(int)response.StatusCode}");
         }

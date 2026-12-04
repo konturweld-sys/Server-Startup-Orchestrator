@@ -29,7 +29,7 @@ The snapshot contains:
 - `ActiveRebootMarker` — optional one-time planned reboot marker.
 - `LastBootSession` — last committed classification and diagnostic.
 
-A non-empty snapshot must have a positive generation. Timestamps must be UTC and cannot move backwards. An in-progress incident must have exactly one matching `Issued` action intent. A `Prepared` intent must not have a counted attempt in progress. An `Issued` intent must have one.
+A non-empty snapshot must have a positive generation. Timestamps must be UTC and cannot move backwards. An in-progress incident must have exactly one matching `Issued` or `ConfirmedRunningAwaitingReadiness` intent with an issued timestamp. A `Prepared` or confirmed-running intent without an issued timestamp must not have a counted attempt in progress.
 
 ## 3. Start action transaction protocol
 
@@ -51,15 +51,16 @@ A controller restart must load and validate the snapshot before any action is el
 
 | Persisted intent | Fresh observation | Decision |
 |---|---|---|
-| Prepared | Running + Ready + dependencies Ready | Close incident as Healthy; clear intent |
-| Prepared | Running or StartPending, not yet Healthy, deadline not expired | Continue observation; do not issue another start |
-| Prepared | Stopped, Unknown service state, or readiness deadline expired without Healthy | ManualReviewRequired; keep intent and suppress automatic action |
-| Issued | Running or StartPending, readiness deadline not expired | Continue readiness monitoring |
-| Issued | Running + Ready + dependencies Ready | Close incident as Healthy; clear intent |
-| Issued | Stopped, or readiness deadline expired | Complete the counted attempt as unsuccessful; clear intent; Critical if limit exhausted |
-| Issued | Unknown/unsupported SCM state | ManualReviewRequired; do not issue another action |
+| Prepared or Issued | Running + Ready | Close incident as Healthy; persist `ConfirmedExecuted`; clear intent |
+| Prepared or Issued | Running + NotReady | Persist `ConfirmedRunningAwaitingReadiness`; retain original attempt accounting; do not issue another start |
+| Prepared | Stopped | Persist `UnconfirmedAborted`; clear intent, preserve open incident and zero attempt count; normal scheduler may decide later |
+| Issued | Stopped | Persist `FailedAfterIssue`; clear intent; attempt was already counted; latch Critical if limit exhausted |
+| Any intent or active incident | Unknown, invalid, or transitional fact | `ReconciliationIncomplete`; no transition for that node; keep node and required dependents gated |
+| Active incident without intent | Stopped | Preserve incident for normal recovery scheduling; keep it monitored |
+| Active incident without intent | Running + Ready | Close incident after fresh Healthy observation |
 
-A crash after the SCM accepted a request but before the `Issued` snapshot was committed leaves a `Prepared` intent. That outcome is inherently ambiguous. If the service is stopped after restart, the controller must not guess whether the command was accepted and must not retry automatically. It records/reports a manual-review condition. This deliberately favors preventing duplicate actions over automatic recovery from an ambiguous crash window.
+
+A crash after the SCM accepted a request but before the `Issued` snapshot was committed leaves a `Prepared` intent. That outcome is inherently ambiguous. If the service is stopped after restart, the controller must not guess whether the command was accepted and must not retry automatically. It records the `UnconfirmedAborted` outcome without incrementing attempts; after durable reconciliation, the ordinary scheduler may make a fresh, policy-controlled decision. This deliberately favors preventing duplicate actions over automatic recovery from an ambiguous crash window.
 
 ## 5. Atomic store contract
 
@@ -129,7 +130,7 @@ Implemented in Core:
 - deterministic v1-to-v2 migration preserving component recovery data;
 - typed load outcomes distinguishing Found, NotFound, Corrupted, and StorageError;
 - boot reconciliation with one atomic generation-checked commit and separate intent-reconciliation/SCM gates;
-- `StartupReconciliationPipeline`, read-only component fact observation, durable outcomes for ConfirmedExecuted/UnconfirmedAborted/FailedAfterIssue, and transitive dependency gate propagation;
+- `StartupReconciliationPipeline`, read-only component fact observation, durable outcomes for ConfirmedExecuted/UnconfirmedAborted/FailedAfterIssue, transitive dependency gate propagation, and final read-after-write generation verification;
 - final read-after-write verification before the startup gate can open.
 
 Still pending:

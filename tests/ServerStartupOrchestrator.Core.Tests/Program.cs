@@ -24,7 +24,13 @@ var tests = new (string Name, Action Run)[]
     ("Required and optional edges are both checked for cycles", OptionalEdgeCycleInvalidatesGraph),
     ("Component IDs are unique case-insensitively", DuplicateComponentIdInvalidatesGraph),
     ("Duplicate dependency declarations invalidate graph", DuplicateDependencyInvalidatesGraph),
-    ("Invalid component identifier is rejected", InvalidComponentIdIsRejected)
+    ("Invalid component identifier is rejected", InvalidComponentIdIsRejected),
+    ("Issued start action increments persistent attempt count", IssuedStartIncrementsAttemptCount),
+    ("In-progress attempt prevents duplicate start", InProgressAttemptPreventsDuplicate),
+    ("Recovery cooldown blocks an early retry", RecoveryCooldownBlocksRetry),
+    ("Third unsuccessful attempt latches Critical", ThirdUnsuccessfulAttemptLatchesCritical),
+    ("Healthy confirmation closes incident and resets attempts", HealthyConfirmationClosesIncident),
+    ("Watchdog Healthy observation closes an in-progress manual recovery", ManualRecoveryClosesInProgressAttempt)
 };
 
 var failures = new List<string>();
@@ -239,6 +245,103 @@ static void InvalidComponentIdIsRejected()
     Equal(false, result.IsValid);
     Equal(true, result.Errors.Any(error => error.Contains("kebab-case", StringComparison.OrdinalIgnoreCase)));
 }
+
+static void IssuedStartIncrementsAttemptCount()
+{
+    var state = RecoveryAttemptEvaluator.RecordStartIssued(
+        RecoveryIncidentState.StartNewIncident(),
+        RetryPolicy,
+        Now);
+
+    Equal(1, state.AttemptsIssued);
+    Equal(true, state.AttemptInProgress);
+    Equal(RecoveryAttemptDecision.AttemptInProgress,
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddSeconds(1)));
+}
+
+static void InProgressAttemptPreventsDuplicate()
+{
+    var state = RecoveryAttemptEvaluator.RecordStartIssued(
+        RecoveryIncidentState.StartNewIncident(),
+        RetryPolicy,
+        Now);
+
+    Equal(RecoveryAttemptDecision.AttemptInProgress,
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(1)));
+}
+
+static void RecoveryCooldownBlocksRetry()
+{
+    var state = new RecoveryIncidentState(
+        AttemptsIssued: 1,
+        IsOpen: true,
+        IsCritical: false,
+        AttemptInProgress: false,
+        LastAttemptUtc: Now.AddSeconds(-10));
+
+    Equal(RecoveryAttemptDecision.Cooldown,
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now));
+}
+
+static void ThirdUnsuccessfulAttemptLatchesCritical()
+{
+    var state = RecoveryIncidentState.StartNewIncident();
+
+    for (var attempt = 0; attempt < RetryPolicy.MaxAttempts; attempt++)
+    {
+        state = RecoveryAttemptEvaluator.RecordStartIssued(
+            state,
+            RetryPolicy,
+            Now.AddMinutes(attempt));
+        state = RecoveryAttemptEvaluator.CompleteAttempt(
+            state,
+            RecoveryAttemptOutcome.Unsuccessful,
+            RetryPolicy);
+    }
+
+    Equal(3, state.AttemptsIssued);
+    Equal(true, state.IsCritical);
+    Equal(RecoveryAttemptDecision.Critical,
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(5)));
+}
+
+static void HealthyConfirmationClosesIncident()
+{
+    var state = RecoveryIncidentState.StartNewIncident();
+
+    for (var attempt = 0; attempt < 2; attempt++)
+    {
+        state = RecoveryAttemptEvaluator.RecordStartIssued(
+            state,
+            RetryPolicy,
+            Now.AddMinutes(attempt));
+        state = RecoveryAttemptEvaluator.CompleteAttempt(
+            state,
+            RecoveryAttemptOutcome.Unsuccessful,
+            RetryPolicy);
+    }
+
+    state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
+
+    Equal(RecoveryIncidentState.Closed, state);
+    Equal(RecoveryAttemptDecision.IncidentClosed,
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(5)));
+}
+
+static void ManualRecoveryClosesInProgressAttempt()
+{
+    var state = RecoveryAttemptEvaluator.RecordStartIssued(
+        RecoveryIncidentState.StartNewIncident(),
+        RetryPolicy,
+        Now);
+
+    state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
+
+    Equal(RecoveryIncidentState.Closed, state);
+}
+
+static RecoveryAttemptPolicy RetryPolicy =>
+    new(MaxAttempts: 3, Cooldown: TimeSpan.FromSeconds(30));
 
 static ComponentDependencyDefinition Definition(
     string id,

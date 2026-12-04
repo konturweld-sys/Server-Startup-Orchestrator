@@ -218,6 +218,10 @@ public static class IniConfigurationLoader
             errors.Add("[Telegram] EncryptedBotToken is required when Telegram is enabled.");
         if (enabled == true && string.IsNullOrWhiteSpace(chatId))
             errors.Add("[Telegram] AdminChatId is required when Telegram is enabled.");
+        if ((enabled == true || interactive == true) &&
+            (!long.TryParse(chatId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var adminChatId) ||
+             adminChatId == 0))
+            errors.Add("[Telegram] AdminChatId must be a non-zero numeric chat identifier.");
         if (interactive == true && enabled != true)
             errors.Add("[Telegram] EnableInteractiveCommands requires Enabled=true.");
         if (interactive == true && string.IsNullOrWhiteSpace(token))
@@ -252,7 +256,7 @@ public static class IniConfigurationLoader
         var parsed = new List<long>();
         foreach (var value in values)
         {
-            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id == 0)
+            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0)
             {
                 errors.Add($"[Telegram] {key} contains an invalid numeric identifier.");
                 return null;

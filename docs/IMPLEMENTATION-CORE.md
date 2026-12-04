@@ -1,6 +1,6 @@
 # Core Implementation Baseline
 
-**Status:** Core build and all 77 automated assertions passed in GitHub Actions using .NET SDK 10.0.404, including the committed sample INI, recovery-state/restart-reconciliation, and JSON file-store tests. Verification on the development workstation remains pending; the exact SDK patch is not pinned until checked there.
+**Status:** Core build and all 78 automated checks passed in GitHub Actions using .NET SDK 10.0.404, including the committed sample INI, recovery-state/restart-reconciliation, and JSON file-store tests. Verification on the development workstation remains pending; the exact SDK patch is not pinned until checked there.
 
 ## 1. Project boundaries
 
@@ -21,7 +21,7 @@ The current Core baseline defines:
 - LoadWindowEvaluator: pure evaluation of a complete consecutive sample window.
 - OrchestrationObservation and OrchestrationStateEvaluator: deterministic projection of watchdog observations into orchestration state, including a latched Critical incident.
 - ComponentDependencyDefinition, DependencyGraphValidator, and DependencyGraphValidationResult: strict ID/reference validation, duplicate and self-edge detection, required/optional cycle detection, and deterministic prerequisite-first ordering.
-- RecoveryAttemptPolicy, RecoveryIncidentState, and RecoveryAttemptEvaluator: persistable attempt snapshots, cooldown gating, duplicate-action suppression, Critical latching after the configured number of unsuccessful issued attempts, and reset only after confirmed Healthy.
+- RecoveryAttemptPolicy, RecoveryIncidentState, and RecoveryAttemptEvaluator: persistable attempt snapshots with stable incident IDs/start times, cooldown gating, duplicate-action suppression, Critical latching after the configured number of unsuccessful issued attempts, and reset only after confirmed Healthy.
 - IniDocumentParser and immutable IniDocument/IniSection types: UTF-8 BOM-compatible text input, case-insensitive sections/keys, duplicate rejection, line-numbered syntax errors, and preservation of internal value content.
 - IniConfigurationLoader and immutable typed settings: strict known-section/key validation, invariant numeric parsing, bounded values, fail-closed defaults, maintenance reference checks, and Telegram credential requirements.
 - ComponentRegistryLoader and ComponentConfiguration: component field validation, probe-specific endpoint requirements, strict action/kind compatibility, mandatory endpoint fields for ApplicationEndpoint, semantic validation of the committed sample INI, and validated prerequisite-first registry order.
@@ -66,7 +66,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (77 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (78 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -90,7 +90,7 @@ These files are committed but have not yet been compiled or test-executed in the
 
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- build Core and execute all 77 current assertions;
+- build Core and execute all 78 current checks;
 - extend tests for Windows durable store failure modes, atomic replacement, and action reconciliation integration;
 - then create the Windows Worker Service host project.
 

@@ -65,7 +65,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Domain/RecoveryAttemptPolicy.cs`, `RecoveryIncidentState.cs`, `RecoveryAttemptDecision.cs`, and `RecoveryAttemptEvaluator.cs`
 - `Configuration/IniDocumentParser.cs`, `IniDocument.cs`, `IniSection.cs`, and `IniParseException.cs`
 - `Configuration/IniConfigurationLoader.cs`, `OrchestratorConfiguration.cs`, `ConfigurationLoadResult.cs`, `ComponentRegistryLoader.cs`, `ComponentRegistryLoadResult.cs`, `ComponentConfiguration.cs`, and `ComponentKind.cs`
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (63 checks)
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (58 checks)
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`

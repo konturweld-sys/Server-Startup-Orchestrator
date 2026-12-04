@@ -65,7 +65,7 @@ public sealed class RecoveryStateSnapshot
         IDictionary<string, RecoveryIncidentState> incidents,
         IDictionary<string, RecoveryActionIntent> pendingActions) =>
         new(
-            SchemaVersion,
+            CurrentSchemaVersion,
             checked(Generation + 1),
             savedAtUtc,
             new Dictionary<string, RecoveryIncidentState>(incidents, StringComparer.OrdinalIgnoreCase),

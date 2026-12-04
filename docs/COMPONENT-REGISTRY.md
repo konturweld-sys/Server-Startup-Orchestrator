@@ -7,7 +7,7 @@
 - Every monitored component has a stable ID used in configuration, state persistence, logs, and notifications.
 - Service names and process names are identifiers, not proof of application readiness.
 - Each component has one or more readiness probes. A required probe failure means the component is not Ready.
-- A probe may return Ready, NotReady, or Indeterminate. Timeout, access denied, missing executable, and malformed response must not be converted into Ready.
+- A probe may return Ready, NotReady, or Unknown. Timeout, access denied, missing executable, and malformed response must not be converted into Ready.
 - Required dependencies block a start action. Unknown dependency relationships are not guessed.
 - `ObserveOnly` is the default until the readiness probe and operational action are reviewed.
 - `StartIfStopped` is the only proposed automated service-control action. It is still blocked by global `DryRun` and `ActionsEnabled` gates until deployment and recovery are separately authorized.

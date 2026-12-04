@@ -105,12 +105,12 @@
 - [x] Commit reboot markers through the existing `IRecoveryStateStore` generation compare-and-swap; reject missing/corrupt state and an absent boot baseline.
 - [x] Add Worker Long Polling listener with one shared `ITelegramBotClient`, direct interactive replies, pending-update drop, command menu registration, and throttled polling diagnostics.
 - [x] Keep Telegram token encrypted with the existing DPAPI CurrentUser mechanism; interactive mode is opt-in and defaults to disabled.
-- [ ] Pass Linux Core assertions and Windows Worker build/smoke-test on the Stage 5.5 branch.
+- [x] Pass Linux Core assertions and Windows Worker build/smoke-test: [CI run 47352432176](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47352432176) — 139/139 Core assertions, Worker build with 0 warnings/errors, and smoke-test passed.
 - [ ] Review target-host configuration and service identity before any ObserveOnly deployment.
 
 `/reset-critical` is intentionally deferred until after Stage 6 operational validation. Telegram commands never invoke SCM directly; reboot commands only update the durable one-time marker.
 
-**Acceptance:** Core and Worker CI pass, including generation-conflict, stale-message, authorization, HTML-encoding, and no-network listener smoke tests. No production deployment is included.
+**Acceptance:** [CI run 47352432176](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47352432176) passed Core and Worker checks, including generation-conflict, indeterminate boot baseline, stale-message, authorization, HTML-encoding, active-marker cancellation, and no-network listener smoke tests. No production deployment is included.
 
 ## Stage 6 — Operational validation
 

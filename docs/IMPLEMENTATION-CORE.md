@@ -68,7 +68,7 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 - `Persistence/RecoveryStateSnapshot.cs`, `RecoveryStateSnapshotValidator.cs`, `RecoveryActionIntent.cs`, `RecoveryStateTransition.cs`, `RecoveryActionReconciler.cs`, `IntentReconciliationRule.cs`, `RecoveryStateCoordinator.cs`, `BootReconciliationCoordinator.cs`, `StartupReconciliationPipeline.cs`, `ComponentObservedFact.cs`/`IComponentFactObserver`, `StartupGateState.cs`, `IRecoveryStateStore.cs`, `JsonFileRecoveryStateStore.cs`, and related decision/result types
 - `Runtime/OrchestratorRuntimeLoop.cs`, `IOrchestratorClock.cs`, and `ISystemBootSnapshotProvider.cs` — unified lifecycle, monotonic cycle timing, and OS boot snapshot boundary.
 - `Notifications/OrchestratorEvent.cs`, `NotificationDeduplicator.cs`, `DiagnosticNotificationDispatcher.cs`, and `IOrchestratorEventSink.cs` — incident-aware deduplication and bounded asynchronous in-memory channels. Worker persistence/delivery is implemented by `Notifications/FileSystemOutboxStore.cs`, `DurableDiagnosticEventSink.cs`, `WindowsEventLogSink.cs`, `TelegramOutboxSender.cs`, and `Notifications/DiagnosticSecretRedactor.cs`.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (125 checks; GitHub Actions run 47321051041 passed 125/125).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (139 checks; GitHub Actions run 47352432176 passed 139/139).
 
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
@@ -86,7 +86,7 @@ The recovery snapshot (schema v2), intent lifecycle, invariant validation, immut
 
 Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The Core notification channels remain bounded in-memory queues; the Worker consumer commits events to the durable filesystem Outbox before network delivery. Critical events use a non-dropping priority channel in Core and are not evicted by the Outbox soft capacity limit. Windows observation, allowlisted service-control execution, Windows load sampling, readiness probes, NTFS ACL enforcement, DPAPI token unprotection, Windows Event Log reporting, Telegram delivery, and complete Worker runtime composition are implemented. Final service identity provisioning and target-server validation remain operational tasks.
 
-These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
+These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 139 assertions passed in run 47352432176. They have not yet been compiled or test-executed in the user's development environment.
 
 ## 8. Interactive Telegram command gateway — Stage 5.5
 
@@ -100,7 +100,7 @@ The Core command boundary is implemented independently of Telegram.Bot:
 
 Worker uses one Telegram client for Outbox delivery and Long Polling. Interactive replies are sent directly with a bounded timeout and are not written to the durable Outbox. Polling accepts Message updates only, drops pending updates on startup, and throttles Event Log diagnostics by exception type. The listener is opt-in via `EnableInteractiveCommands=false` by default. The token remains DPAPI-protected for the service identity.
 
-`/reset-critical` is deferred. No Telegram command calls SCM or performs a Windows reboot. Stage 5.5 CI verification is pending; Stage 6 remains an ObserveOnly target-host validation step and production deployment is not authorized.
+`/reset-critical` is deferred. No Telegram command calls SCM or performs a Windows reboot. Stage 5.5 CI verification passed in [run 47352432176](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47352432176): 139/139 Core assertions, Windows Worker build with zero warnings/errors, and smoke-test success. Stage 6 remains an ObserveOnly target-host validation step and production deployment is not authorized.
 
 ## 9. Build and verification gate
 

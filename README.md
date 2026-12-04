@@ -4,14 +4,15 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, and load-window evaluator are committed. Windows adapters and the Worker Service host are not yet implemented.
+**Stage:** 1 — safe application skeleton. The platform-neutral Core domain, readiness-probe contract, load-window evaluator, state transition evaluator, and dependency-free automated assertions are committed. Windows adapters and the Worker Service host are not yet implemented.
 
 The platform-neutral Core project is located at `src/ServerStartupOrchestrator.Core`. The project repository is the authoritative place for all source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
 ## Core implementation
 
 - `docs/IMPLEMENTATION-CORE.md` — implementation boundaries and build gates.
-- `src/ServerStartupOrchestrator.Core` — initial domain, readiness-probe contracts, and load-window evaluator.
+- `src/ServerStartupOrchestrator.Core` — domain, readiness-probe contracts, load-window and orchestration-state evaluators.
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated Core checks.
 
 ## Approved operating principles
 

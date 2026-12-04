@@ -166,7 +166,7 @@ public static class BotCommandRouterTests
     private static IncomingBotCommand Command(long chatId, string text, DateTimeOffset? sentAt = null) =>
         new(chatId, 42, text, sentAt ?? Now);
 
-    private static RecoveryStateSnapshot CreateState(bool withBaseline)
+    private static RecoveryStateSnapshot CreateState(bool withBaseline, bool withIncident = false)
     {
         var baseline = withBaseline
             ? new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1)

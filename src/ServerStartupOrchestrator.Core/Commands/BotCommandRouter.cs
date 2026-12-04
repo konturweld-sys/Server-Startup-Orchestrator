@@ -23,7 +23,7 @@ public interface IBotCommandHandler
 {
     ValueTask<BotCommandResponse> HandleAsync(
         IncomingBotCommand command,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record BotCommandOptions(
@@ -72,7 +72,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
 
     public async ValueTask<BotCommandResponse> HandleAsync(
         IncomingBotCommand command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
 

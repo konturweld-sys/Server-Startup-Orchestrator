@@ -24,6 +24,7 @@
 
 - [ ] Verify the development workstation's selected .NET 10 SDK and pin its exact patch in global.json.
 - [x] Create the platform-neutral Core class library and initial domain/probe/load-gate contracts.
+- [x] Add the pure load-window evaluator with explicit Unknown/threshold/freshness handling.
 - [ ] Create solution and Windows Worker Service project.
 - [ ] Implement strict INI parser/model and configuration validation.
 - [ ] Implement component registry loading and dependency-graph validation.

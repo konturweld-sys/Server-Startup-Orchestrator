@@ -118,8 +118,8 @@ public sealed class WindowsServiceExecutorAndObserver : IComponentFactObserver, 
                 throw new TimeoutException(
                     $"Service '{serviceName}' is in transitional or unknown state '{status}'; command outcome is ambiguous.");
 
-            controller.Start();
             startWasInvoked = true;
+            controller.Start();
 
             var waitStarted = _timeProvider.GetTimestamp();
             while (_timeProvider.GetElapsedTime(waitStarted) < timeout)

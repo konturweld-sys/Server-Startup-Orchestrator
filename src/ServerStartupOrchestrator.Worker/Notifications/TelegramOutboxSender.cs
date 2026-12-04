@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Notifications;
@@ -146,11 +147,9 @@ public sealed class TelegramOutboxSender(
 
     private static TimeSpan GetBackoff(int attempt) => Backoff[Math.Min(attempt - 1, Backoff.Length - 1)];
 
-    private sealed record TelegramSendRequest(string ChatId, string Text)
-    {
-        public string chat_id => ChatId;
-        public string text => Text;
-    }
+    private sealed record TelegramSendRequest(
+        [property: JsonPropertyName("chat_id")] string ChatId,
+        [property: JsonPropertyName("text")] string Text);
 
     private sealed record TelegramApiResponse(bool Ok, TelegramResponseParameters? Parameters);
     private sealed record TelegramResponseParameters(int? RetryAfter);

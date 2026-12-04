@@ -86,6 +86,7 @@ internal static class OrchestratorRuntimeLoopTests
 
         Equal(1, commands.StartCount);
         Equal(false, store.Snapshot!.Incidents["parent"].IsOpen);
+        Equal(4L, store.Snapshot.BootBaseline!.Generation); // Retry reconciliation did not rewrite the boot baseline.
         Equal(RecoveryActionPhase.Issued, store.Snapshot.PendingActions["child"].Phase);
         Equal(3, observer.CallCount); // One startup reconciliation observation, then one full watchdog observation of both components.
     }

@@ -138,7 +138,9 @@ var tests = new (string Name, Action Run)[]
     ("Plan reboot commits marker with the next generation", BotCommandRouterTests.All[4].Run),
     ("Plan reboot rejects a missing boot baseline", BotCommandRouterTests.All[5].Run),
     ("Cancel without a marker does not write or increment generation", BotCommandRouterTests.All[6].Run),
-    ("Incident output safely encodes dynamic HTML", BotCommandRouterTests.All[7].Run)
+    ("Cancel with a marker commits one generation and clears it", BotCommandRouterTests.All[7].Run),
+    ("Generation conflict reloads and rebuilds the marker transaction", BotCommandRouterTests.All[8].Run),
+    ("Incident output safely encodes dynamic HTML", BotCommandRouterTests.All[9].Run)
 };
 
 var failures = new List<string>();

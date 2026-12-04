@@ -1,11 +1,11 @@
 # Core Implementation Baseline
 
-**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stage 5.1 has created `ServerStartupOrchestrator.Worker` targeting `net10.0-windows`, registered as a Windows Service host, with a Core project reference and CI smoke-test mode. Windows CI run 47327163146 passed the Worker build (0 warnings/0 errors) and host smoke test. Windows adapters and runtime composition are not implemented yet.
+**Status:** Stage 4 Core is implemented and CI-verified (125/125). Stage 5.1–5.3 are implemented: `ServerStartupOrchestrator.Worker` targets `net10.0-windows`, includes the Windows Service host, boot/load adapters, SCM observer/allowlisted executor, and readiness probes. Windows CI run 47332182713 passed Worker build (0 warnings/0 errors) and service/probe smoke tests. Durable outbox, runtime composition, and deployment remain outstanding.
 
 ## 1. Project boundaries
 
 - `src/ServerStartupOrchestrator.Core` targets platform-neutral `net10.0`. It contains domain types, readiness contracts, deterministic scheduling logic, the watchdog runtime loop, all/selected maintenance gating, dry-run/action gating, and notification queue/deduplication.
-- `src/ServerStartupOrchestrator.Worker` targets `net10.0-windows`; it owns Windows Service Control Manager, Windows performance counters, DPAPI, Windows Event Log, Windows Service lifetime, and host composition. The current project is only the host skeleton; adapters are subsequent Stage 5 work.
+- `src/ServerStartupOrchestrator.Worker` targets `net10.0-windows`; it owns Windows Service Control Manager, Windows performance counters, Event Log boot evidence, Windows Service lifetime, and Windows-specific probes. It references Core and keeps Windows APIs out of Core. DPAPI, durable outbox, and complete runtime composition remain Stage 5.4 work.
 - Probe implementations remain read-only. Service-control operations belong to a separate action interface and are gated by configuration, maintenance, dependency state, load gate, and explicit authorization.
 - Do not add machine-specific service names, ports, process names, connection strings, or dependencies to the Core assembly.
 
@@ -34,19 +34,19 @@ The first PerformanceCounter read must be treated as a warm-up where required by
 
 ## 4. Probe implementation order
 
-1. Service state adapter (read-only SCM observation).
-2. ServiceOnlyStableProbe.
-3. ProcessExistsProbe.
-4. TcpPortProbe for verified static endpoints only.
-5. SqlQueryProbe with structured settings and dynamic named-instance discovery validation.
-6. HttpEndpointProbe for explicitly configured endpoints.
-7. RabbitMQ diagnostic adapter using a fixed executable/argument contract.
+1. `WindowsServiceExecutorAndObserver`: read-only SCM status, allowlisted Start, short-lived ServiceController handles, and ambiguous timeout preservation.
+2. `ServiceRunningOnlyProbe` for services without a verified application protocol.
+3. `ProcessExistsProbe` and `ProcessPortCorrelationProbe` for process identity and process-owned TCP listener ranges.
+4. `TcpPortProbe` for explicitly configured static endpoints.
+5. `SqlQueryProbe` with either a full INI connection string or structured host/instance/database fields.
+6. `HttpEndpointProbe` for explicitly configured HTTP(S) health endpoints.
 
 A probe result of Ready proves only the condition explicitly named by that probe. Process existence and stable SCM Running are not substitutes for application-level health.
 
 ## 5. SQL probe safeguards
 
-- Build connection settings from validated structured INI fields; do not accept arbitrary executable commands or raw password-bearing connection strings.
+- Build SQL connections from validated INI `SqlConnectionString` or structured host/instance/database fields; do not accept executable commands.
+- If a connection string contains credentials, protect the INI with restrictive ACLs and never emit the string in diagnostics or logs.
 - Windows Integrated Security uses the Orchestrator service identity.
 - For named instances, SQL Browser/UDP 1434 is a possible dynamic endpoint discovery mechanism; verify it on the target server. Do not assume that SqlClient instance syntax guarantees successful discovery in every protocol/firewall configuration.
 - SELECT 1 verifies query execution against the connected database context. To verify a configured application database, separately check its state_desc is ONLINE. A SELECT 1 against master alone is insufficient.
@@ -84,7 +84,7 @@ INI syntax parsing, typed semantic validation, and component-section registry lo
 
 The recovery snapshot (schema v2), intent lifecycle, invariant validation, immutable transitions, typed load outcomes, v1-to-v2 migration, compare-and-swap store interface, atomic OS boot reconciliation coordinator, restart classification, and platform-neutral atomic JSON file store are implemented. The read-only Windows fact observer, Windows service identity/ACL provisioning, backup/retention policy, and SCM adapter integration remain pending.
 
-Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The notification queue is intentionally in-memory and bounded; delivery is isolated behind `IOrchestratorEventSink`. Windows observation, service-control execution, Windows load sampling, durable notification delivery, and sink adapters remain host responsibilities.
+Recovery accounting, durable atomic persistence, OS boot reconciliation, retryable unresolved-intent reconciliation, DAG launch scheduling, and the unified watchdog lifecycle are implemented in Core. The notification queue is intentionally in-memory and bounded; delivery is isolated behind `IOrchestratorEventSink`. Windows observation, allowlisted service-control execution, Windows load sampling, and readiness probes are implemented in Worker. Durable notification delivery, sink adapters, DPAPI provisioning, and complete Core runtime composition remain host responsibilities.
 
 These files are committed and were compiled/tested by GitHub Actions with .NET SDK 10.0.404; all 125 assertions passed. They have not yet been compiled or test-executed in the user's development environment.
 
@@ -93,6 +93,6 @@ These files are committed and were compiled/tested by GitHub Actions with .NET S
 The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json after workstation verification;
 - retain the 125/125 Core CI acceptance gate;
-- begin Stage 5 by creating the `ServerStartupOrchestrator.Worker` Windows Worker Service host project and Windows infrastructure adapters.
+- continue Stage 5.4 with durable notification outbox, Telegram/Event Log sinks, configuration loading, and full Worker runtime composition.
 
 No production host changes or service installation are part of this stage.

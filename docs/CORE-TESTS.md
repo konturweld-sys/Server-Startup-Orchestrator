@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable test runner targeting .NET 10. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
+The Core test project is a dependency-free executable test runner targeting .NET 10 and currently contains 16 assertions. It deliberately avoids external test packages until the exact SDK and package baseline are selected on the development workstation.
 
 Run from the repository root:
 
@@ -9,8 +9,6 @@ dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrc
 ```
 
 The process returns exit code 0 only when every assertion passes; otherwise it returns 1. Each test prints PASS or FAIL and the final totals.
-
-Run the checks from the repository root with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`.
 
 Coverage includes:
 - the exact three-value readiness enum;

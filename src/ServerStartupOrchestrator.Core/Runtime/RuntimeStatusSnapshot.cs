@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Persistence;
@@ -32,8 +33,7 @@ public sealed class RuntimeStatusSnapshot
         CurrentLoad = currentLoad;
         GateState = gateState with
         {
-            UnresolvedComponentIds = new HashSet<string>(
-                gateState.UnresolvedComponentIds, StringComparer.OrdinalIgnoreCase)
+            UnresolvedComponentIds = gateState.UnresolvedComponentIds.ToFrozenSet(StringComparer.OrdinalIgnoreCase)
         };
         DryRun = dryRun;
         ActionsEnabled = actionsEnabled;

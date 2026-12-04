@@ -50,18 +50,18 @@ public static class DagLaunchSchedulerTests
 
     private static void Schedule_IndependentBranches_FailedOrBlockedBranchDoesNotStopHealthyBranch()
     {
-        var sql = Component("sql");
-        var oneC = Component("onec", ["sql"]);
-        var rabbit = Component("rabbit");
-        var snapshot = CriticalSnapshot("sql");
+        var sql = Component("a-sql");
+        var oneC = Component("b-onec", ["a-sql"]);
+        var rabbit = Component("z-rabbit");
+        var snapshot = CriticalSnapshot("a-sql");
         var run = Run([sql, oneC, rabbit], Facts(
-            Fact("sql", ServiceStatus.Stopped, ReadinessStatus.Unknown),
-            Fact("onec", ServiceStatus.Stopped, ReadinessStatus.Unknown),
-            Fact("rabbit", ServiceStatus.Stopped, ReadinessStatus.Unknown)), Gate(true), StableSamples(), snapshot);
+            Fact("a-sql", ServiceStatus.Stopped, ReadinessStatus.Unknown),
+            Fact("b-onec", ServiceStatus.Stopped, ReadinessStatus.Unknown),
+            Fact("z-rabbit", ServiceStatus.Stopped, ReadinessStatus.Unknown)), Gate(true), StableSamples(), snapshot);
         Equal("rabbit", run.Result.StartedComponentId);
         Equal(1, run.Commands.StartCount);
-        Equal(ScheduledComponentStatus.Critical, run.Result.Components["sql"].Status);
-        Equal(ScheduledComponentStatus.BlockedByDependency, run.Result.Components["onec"].Status);
+        Equal(ScheduledComponentStatus.Critical, run.Result.Components["a-sql"].Status);
+        Equal(ScheduledComponentStatus.BlockedByDependency, run.Result.Components["b-onec"].Status);
     }
 
     private static void Schedule_ParentRunningButNotReady_HoldsChildInBlockedByDependency()
@@ -149,13 +149,13 @@ public static class DagLaunchSchedulerTests
 
     private static RecoveryStateSnapshot CriticalSnapshot(string id)
     {
-        var incident = RecoveryIncidentState.StartNewIncident(Now) with
+        var incident = RecoveryIncidentState.StartNewIncident(Now.AddMinutes(-3)) with
         {
             AttemptsIssued = 3,
             IsCritical = true,
             LastAttemptUtc = Now.AddMinutes(-2)
         };
-        return new RecoveryStateSnapshot(2, 0, Now,
+        return new RecoveryStateSnapshot(2, 1, Now,
             new Dictionary<string, RecoveryIncidentState> { [id] = incident },
             new Dictionary<string, RecoveryActionIntent>());
     }
@@ -169,7 +169,7 @@ public static class DagLaunchSchedulerTests
             120, 120, null, null, null, null, null, null, null, null);
 
     private static StartupGateState Gate(bool open) =>
-        new(true, true, open, RestartKind.OrchestratorRestart,
+        new(true, true, open, RestartKind.OrchestratorRestartOnly,
             new HashSet<string>(StringComparer.OrdinalIgnoreCase), open ? "open" : "closed");
 
     private static ComponentObservedFact Fact(string id, ServiceStatus status, ReadinessStatus readiness) =>

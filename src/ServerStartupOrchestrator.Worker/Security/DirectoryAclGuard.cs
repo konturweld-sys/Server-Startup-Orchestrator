@@ -28,7 +28,6 @@ public static class DirectoryAclGuard
             var info = new DirectoryInfo(rawPath);
             var security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.SetOwner(administratorsSid);
 
             foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             {

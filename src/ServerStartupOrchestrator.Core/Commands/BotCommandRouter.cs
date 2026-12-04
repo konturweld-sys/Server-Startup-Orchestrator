@@ -369,11 +369,11 @@ public sealed class BotCommandRouter(
         {
             if (output.Length + line.Length + 1 > 3800)
             {
-                output.Append("\\n...");
+                output.Append("\n...");
                 break;
             }
             if (output.Length > 0)
-                output.Append('\\n');
+                output.Append('\n');
             output.Append(line);
         }
         return output.ToString();

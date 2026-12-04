@@ -134,7 +134,7 @@ static void InsufficientLoadWindowDefers()
 static void UnknownLoadDefers()
 {
     var decision = EvaluateLoad(
-        [Sample(20, 0.2, 2), new ServerLoadSnapshot(null, 0.2, Now.AddSeconds(-1))],
+        [Sample(20, 0.2, 2), new ServerLoadSnapshot(null, 0.2, Now().AddSeconds(-1))],
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
     Equal(false, decision.AllowsStart);
@@ -170,7 +170,7 @@ static void StaleLoadIsUnknown()
 static void FutureLoadIsUnknown()
 {
     var decision = EvaluateLoad(
-        [new ServerLoadSnapshot(20, 0.2, Now.AddSeconds(1)), new ServerLoadSnapshot(20, 0.2, Now.AddSeconds(2))],
+        [new ServerLoadSnapshot(20, 0.2, Now().AddSeconds(1)), new ServerLoadSnapshot(20, 0.2, Now().AddSeconds(2))],
         requiredSamples: 2);
     Equal(LoadGateStatus.Unknown, decision.Status);
 }
@@ -251,24 +251,24 @@ static void IssuedStartIncrementsAttemptCount()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
         RecoveryIncidentState.StartNewIncident(),
-        RetryPolicy,
-        Now);
+        RetryPolicy(),
+        Now());
 
     Equal(1, state.AttemptsIssued);
     Equal(true, state.AttemptInProgress);
     Equal(RecoveryAttemptDecision.AttemptInProgress,
-        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddSeconds(1)));
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now().AddSeconds(1)));
 }
 
 static void InProgressAttemptPreventsDuplicate()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
         RecoveryIncidentState.StartNewIncident(),
-        RetryPolicy,
-        Now);
+        RetryPolicy(),
+        Now());
 
     Equal(RecoveryAttemptDecision.AttemptInProgress,
-        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(1)));
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now().AddMinutes(1)));
 }
 
 static void RecoveryCooldownBlocksRetry()
@@ -278,32 +278,32 @@ static void RecoveryCooldownBlocksRetry()
         IsOpen: true,
         IsCritical: false,
         AttemptInProgress: false,
-        LastAttemptUtc: Now.AddSeconds(-10));
+        LastAttemptUtc: Now().AddSeconds(-10));
 
     Equal(RecoveryAttemptDecision.Cooldown,
-        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now));
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now()));
 }
 
 static void ThirdUnsuccessfulAttemptLatchesCritical()
 {
     var state = RecoveryIncidentState.StartNewIncident();
 
-    for (var attempt = 0; attempt < RetryPolicy.MaxAttempts; attempt++)
+    for (var attempt = 0; attempt < RetryPolicy().MaxAttempts; attempt++)
     {
         state = RecoveryAttemptEvaluator.RecordStartIssued(
             state,
-            RetryPolicy,
-            Now.AddMinutes(attempt));
+            RetryPolicy(),
+            Now().AddMinutes(attempt));
         state = RecoveryAttemptEvaluator.CompleteAttempt(
             state,
             RecoveryAttemptOutcome.Unsuccessful,
-            RetryPolicy);
+            RetryPolicy());
     }
 
     Equal(3, state.AttemptsIssued);
     Equal(true, state.IsCritical);
     Equal(RecoveryAttemptDecision.Critical,
-        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(5)));
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now().AddMinutes(5)));
 }
 
 static void HealthyConfirmationClosesIncident()
@@ -314,27 +314,27 @@ static void HealthyConfirmationClosesIncident()
     {
         state = RecoveryAttemptEvaluator.RecordStartIssued(
             state,
-            RetryPolicy,
-            Now.AddMinutes(attempt));
+            RetryPolicy(),
+            Now().AddMinutes(attempt));
         state = RecoveryAttemptEvaluator.CompleteAttempt(
             state,
             RecoveryAttemptOutcome.Unsuccessful,
-            RetryPolicy);
+            RetryPolicy());
     }
 
     state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
 
     Equal(RecoveryIncidentState.Closed, state);
     Equal(RecoveryAttemptDecision.IncidentClosed,
-        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy, Now.AddMinutes(5)));
+        RecoveryAttemptEvaluator.Evaluate(state, RetryPolicy(), Now().AddMinutes(5)));
 }
 
 static void ManualRecoveryClosesInProgressAttempt()
 {
     var state = RecoveryAttemptEvaluator.RecordStartIssued(
         RecoveryIncidentState.StartNewIncident(),
-        RetryPolicy,
-        Now);
+        RetryPolicy(),
+        Now());
 
     state = RecoveryAttemptEvaluator.CloseAfterHealthy(state);
 
@@ -351,10 +351,10 @@ static void InconsistentRetryStateFailsClosed()
         LastAttemptUtc: null);
 
     Equal(RecoveryAttemptDecision.InvalidState,
-        RecoveryAttemptEvaluator.Evaluate(corrupted, RetryPolicy, Now));
+        RecoveryAttemptEvaluator.Evaluate(corrupted, RetryPolicy(), Now()));
 }
 
-static RecoveryAttemptPolicy RetryPolicy =>
+static RecoveryAttemptPolicy RetryPolicy() =>
     new(MaxAttempts: 3, Cooldown: TimeSpan.FromSeconds(30));
 
 static ComponentDependencyDefinition Definition(
@@ -363,10 +363,10 @@ static ComponentDependencyDefinition Definition(
     string[]? optional = null) =>
     new(id, required ?? [], optional ?? []);
 
-static DateTimeOffset Now => DateTimeOffset.Parse("2026-12-04T12:00:00Z");
+static DateTimeOffset Now() => DateTimeOffset.Parse("2026-12-04T12:00:00Z");
 
 static ServerLoadSnapshot Sample(double cpu, double disk, int secondsAgo) =>
-    new(cpu, disk, Now.AddSeconds(-secondsAgo));
+    new(cpu, disk, Now().AddSeconds(-secondsAgo));
 
 static LoadGateDecision EvaluateLoad(
     IReadOnlyList<ServerLoadSnapshot> samples,
@@ -378,7 +378,7 @@ static LoadGateDecision EvaluateLoad(
         maxCpuUtilityPercent: 45,
         maxDiskQueueLength: 2,
         maximumSampleAge: maximumAge ?? TimeSpan.FromSeconds(10),
-        nowUtc: Now);
+        nowUtc: Now());
 
 static OrchestrationObservation Observation(
     bool execution,

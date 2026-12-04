@@ -15,7 +15,8 @@ public static class DagLaunchSchedulerTests
         ("Running but NotReady parent holds its child", Schedule_ParentRunningButNotReady_HoldsChildInBlockedByDependency),
         ("Unknown or excessive load defers without timeout force-start", Schedule_LoadIsUnknownOrAboveThreshold_DefersLaunchWithoutTimeoutForceStart),
         ("High load does not degrade an already healthy parent", Schedule_HighServerLoad_DoesNotDegradeAlreadyReadyParentComponent),
-        ("Manual restoration clears Critical and unblocks children", Schedule_CriticalComponentManuallyRestored_ReturnsToHealthyAndUnblocksChildren)
+        ("Manual restoration clears Critical and unblocks children", Schedule_CriticalComponentManuallyRestored_ReturnsToHealthyAndUnblocksChildren),
+        ("Selected maintenance pauses only selected components", Schedule_SelectedMaintenancePausesOnlySelectedComponent)
     ];
 
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-12-04T12:00:00Z");
@@ -131,12 +132,28 @@ public static class DagLaunchSchedulerTests
         Equal(1, commands.StartCount);
     }
 
+    private static void Schedule_SelectedMaintenancePausesOnlySelectedComponent()
+    {
+        var maintenance = Component("a-maintenance");
+        var independent = Component("z-independent");
+        var run = Run([maintenance, independent], Facts(
+            Fact("a-maintenance", ServiceStatus.Stopped, ReadinessStatus.Unknown),
+            Fact("z-independent", ServiceStatus.Stopped, ReadinessStatus.Unknown)),
+            Gate(true), StableSamples(), maintenance: new HashSet<string>(["a-maintenance"], StringComparer.OrdinalIgnoreCase));
+
+        Equal("z-independent", run.Result.StartedComponentId);
+        Equal(1, run.Commands.StartCount);
+        Equal(ScheduledComponentStatus.MaintenancePaused, run.Result.Components["a-maintenance"].Status);
+        Equal(ScheduledComponentStatus.StartIssued, run.Result.Components["z-independent"].Status);
+    }
+
     private static (SchedulingCycleResult Result, FakeCommands Commands) Run(
         IReadOnlyList<ComponentConfiguration> components,
         IReadOnlyDictionary<string, ComponentObservedFact> facts,
         StartupGateState gate,
         IReadOnlyList<ServerLoadSnapshot> samples,
-        RecoveryStateSnapshot? snapshot = null)
+        RecoveryStateSnapshot? snapshot = null,
+        IReadOnlySet<string>? maintenance = null)
     {
         snapshot ??= RecoveryStateSnapshot.Empty(Now);
         var store = new MemoryStore(snapshot);
@@ -144,7 +161,7 @@ public static class DagLaunchSchedulerTests
         var scheduler = new DagLaunchScheduler(
             new RecoveryStateCoordinator(store), new FakeLoad(samples), commands, Retry, StablePolicy);
         var result = scheduler.ScheduleAsync(
-            new SchedulingCycleContext(gate, components, facts, snapshot, Now),
+            new SchedulingCycleContext(gate, components, facts, snapshot, Now, 120, maintenance),
             CancellationToken.None).GetAwaiter().GetResult();
         return (result, commands);
     }

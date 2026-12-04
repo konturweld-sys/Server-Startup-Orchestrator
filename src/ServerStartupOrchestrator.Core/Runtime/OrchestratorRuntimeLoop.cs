@@ -102,7 +102,8 @@ public sealed class OrchestratorRuntimeLoop(
 
             var interval = TimeSpan.FromSeconds(_configuration.General.MonitoringIntervalSeconds);
             var elapsed = _clock.GetElapsedTime(cycleStarted);
-            var remaining = interval - elapsed;
+            var remainderTicks = elapsed.Ticks % interval.Ticks;
+            var remaining = remainderTicks == 0 ? TimeSpan.Zero : TimeSpan.FromTicks(interval.Ticks - remainderTicks);
             if (remaining > TimeSpan.Zero)
                 await _clock.DelayAsync(remaining, cancellationToken).ConfigureAwait(false);
         }
@@ -216,7 +217,7 @@ public sealed class OrchestratorRuntimeLoop(
         foreach (var component in result.Components.Values)
         {
             if (component.Status is not (ScheduledComponentStatus.Critical or
-                ScheduledComponentStatus.Healthy or ScheduledComponentStatus.DeferredByLoad))
+                ScheduledComponentStatus.Healthy))
                 continue;
 
             snapshot.Incidents.TryGetValue(component.ComponentId, out var incident);

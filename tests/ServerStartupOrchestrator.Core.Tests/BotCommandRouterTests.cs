@@ -25,7 +25,8 @@ public static class BotCommandRouterTests
         ("Cancel without marker does not write or increment generation", CancelWithoutMarkerIsNoOp),
         ("Generation conflict is retried against a fresh read", GenerationConflictIsRetried),
         ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat),
-        ("Plan reboot rejects indeterminate boot reconciliation", PlanRebootRejectsIndeterminateBoot)
+        ("Plan reboot rejects indeterminate boot reconciliation", PlanRebootRejectsIndeterminateBoot),
+        ("Cancel reboot clears active marker with next generation", CancelActiveMarkerCommits)
     ];
 
     private static void UnauthorizedChatIsIgnored()
@@ -164,6 +165,32 @@ public static class BotCommandRouterTests
 
         Equal(true, first.ShouldReply);
         Equal(false, second.ShouldReply);
+    }
+
+    private static void CancelActiveMarkerCommits()
+    {
+        var original = CreateState(withBaseline: true);
+        var marker = new PlannedRebootMarker(
+            Guid.NewGuid(), "boot-1", Now.AddMinutes(-1), Now.AddMinutes(10), "planned maintenance");
+        var withMarker = new RecoveryStateSnapshot(
+            original.SchemaVersion,
+            original.Generation,
+            original.SavedAtUtc,
+            original.Incidents,
+            original.PendingActions,
+            original.BootBaseline,
+            marker,
+            original.LastBootSession);
+        var store = new MemoryStore(withMarker);
+        var router = CreateRouter(store);
+        var response = router.HandleAsync(Command(100, "/cancel_reboot"), CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Equal(false, response.IsError);
+        Equal(1, store.SaveCount);
+        Equal(2L, store.Snapshot!.Generation);
+        Equal(null, store.Snapshot.ActiveRebootMarker);
     }
 
     private static void PlanRebootRejectsIndeterminateBoot()

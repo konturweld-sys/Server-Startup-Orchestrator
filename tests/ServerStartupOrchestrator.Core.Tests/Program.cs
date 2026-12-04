@@ -143,7 +143,8 @@ var tests = new (string Name, Action Run)[]
     ("Cancel without marker does not write or increment generation", BotCommandRouterTests.All[9].Run),
     ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[10].Run),
     ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run),
-    ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run)
+    ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run),
+    ("Cancel reboot clears active marker with next generation", BotCommandRouterTests.All[13].Run)
 };
 
 var failures = new List<string>();

@@ -11,6 +11,7 @@ Provide ordered startup, continuous readiness monitoring, and bounded recovery f
 - The orchestrator runs as a separate, continuously running Windows service.
 - It performs an initial startup reconciliation and then periodic monitoring.
 - Default monitoring interval: 30 seconds.
+- Initial startup scheduling uses a configurable stabilization delay (proposed default 30 seconds) and a load-aware gate; load affects scheduling only, never readiness.
 - It starts only components that are stopped and whose prerequisites are ready, subject to the component action policy and global safety gates.
 - A running but not-ready component is rechecked before recovery is considered.
 - A component failure must not trigger a blanket restart of unrelated components.
@@ -24,6 +25,12 @@ Approved baseline values:
 | Setting | Value |
 |---|---:|
 | Monitoring interval | 30 seconds |
+| Initial stabilization delay | 30 seconds (proposed) |
+| Load sample interval | 1 second (proposed) |
+| Consecutive load stability window | 10 seconds (proposed) |
+| Maximum wait for acceptable load per candidate | 180 seconds (proposed) |
+| CPU scheduling threshold | 45% (proposed; host-specific) |
+| Disk queue scheduling threshold | 2.0 (proposed; device-specific) |
 | TCP probe timeout | 3 seconds |
 | SQL probe timeout | 5 seconds |
 | RabbitMQ probe timeout | 10 seconds |
@@ -33,6 +40,8 @@ Approved baseline values:
 | Recovery attempts | 3 |
 | Delay between attempts | 30 seconds |
 | Cooldown after exhausted attempts | 300 seconds |
+
+Load thresholds and timing values are provisional scheduling defaults and must be validated through read-only observations on the target host. Unknown metrics are not zero. A high or unknown load condition defers the candidate; expiry of the maximum wait does not force a start. See `docs/LOAD-AWARE-STARTUP.md`.
 
 The implementation must distinguish Windows service start timeout from application-readiness timeout. The 120-second value is a starting default, not a guarantee that every application will be ready within that period. Each individual probe has its own hard timeout, which is distinct from both orchestration timers.
 
@@ -119,7 +128,7 @@ A maintenance/pause mode must be available so that intentional administrator mai
 
 Each probe must return `Ready`, `NotReady`, or `Indeterminate` according to `docs/PROBE-CONTRACTS.md`. A timeout, access denial, missing diagnostic executable, or invalid response is not Ready and must not be silently interpreted as a definitive application failure. Required probes are aggregated; all required probes must be Ready for aggregate readiness to be Ready. Stale results cannot authorize actions.
 
-The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`. The uniform result, timeout, cancellation, freshness, aggregation, and acceptance contracts are maintained in `docs/PROBE-CONTRACTS.md`.
+The detailed IDs, probe contracts, dependency evidence, and proposed action policies are maintained in `docs/COMPONENT-REGISTRY.md`. Load sampling and load-gated startup scheduling are defined in `docs/LOAD-AWARE-STARTUP.md`. The uniform result, timeout, cancellation, freshness, aggregation, and acceptance contracts are maintained in `docs/PROBE-CONTRACTS.md`.
 
 Service state and process existence alone are not sufficient application-readiness checks where a reliable application-level probe is available. Managed processes must not be launched or terminated directly by the controller.
 

@@ -115,6 +115,12 @@ public static class ComponentRegistryLoader
             if (tcpHost is not null && !tcpPort.HasValue)
                 errors.Add($"[{section.Name}] TcpHost requires TcpPort.");
 
+            if (kind == ComponentKind.ApplicationEndpoint &&
+                httpUrl is null && (tcpHost is null || !tcpPort.HasValue))
+            {
+                errors.Add($"[{section.Name}] ApplicationEndpoint requires HttpUrl or a complete TcpHost/TcpPort pair.");
+            }
+
             if (enabled.HasValue && kind.HasValue && actionPolicy.HasValue)
             {
                 components.Add(new ComponentConfiguration(

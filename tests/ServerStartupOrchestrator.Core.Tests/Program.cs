@@ -136,15 +136,40 @@ var tests = new (string Name, Action Run)[]
 var failures = new List<string>();
 foreach (var test in tests)
 {
-    try
+    Exception? failure = null;
+    Console.WriteLine($"RUN  {test.Name}");
+    var execution = new Thread(() =>
     {
-        test.Run();
+        try
+        {
+            test.Run();
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+    })
+    {
+        IsBackground = true,
+        Name = "CoreTest-" + test.Name
+    };
+
+    execution.Start();
+    if (!execution.Join(TimeSpan.FromSeconds(30)))
+    {
+        failures.Add($"{test.Name}: timed out after 30 seconds");
+        Console.WriteLine($"FAIL {test.Name}: timed out after 30 seconds");
+        continue;
+    }
+
+    if (failure is null)
+    {
         Console.WriteLine($"PASS {test.Name}");
     }
-    catch (Exception exception)
+    else
     {
-        failures.Add($"{test.Name}: {exception.Message}");
-        Console.WriteLine($"FAIL {test.Name}: {exception.Message}");
+        failures.Add($"{test.Name}: {failure.Message}");
+        Console.WriteLine($"FAIL {test.Name}: {failure.Message}");
     }
 }
 

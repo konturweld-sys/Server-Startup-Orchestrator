@@ -41,10 +41,10 @@ The application must start in dry-run mode unless an explicit, separately author
 | `CpuThresholdPercent` | Decimal | `45` | Provisional CPU scheduling threshold; allowed 1–100 |
 | `DiskQueueThreshold` | Decimal | `2.0` | Provisional disk queue scheduling threshold; must be positive and bounded |
 | `ServiceStartTimeoutSeconds` | Integer | `120` | Maximum wait for SCM to report a service as running; allowed 5–300 |
-| `ApplicationReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
-| `RecoveryAttempts` | Integer | `3` | Maximum failed action attempts per incident; allowed 1–5 |
+| `ReadinessTimeoutSeconds` | Integer | `120` | Maximum readiness wait after service start; allowed 5–900 |
+| `MaxStartAttempts` | Integer | `3` | Maximum unsuccessful start actions per incident before Critical; allowed 1–5 |
 | `RecoveryDelaySeconds` | Integer | `30` | Delay between attempts; allowed 5–600 |
-| `RecoveryCooldownSeconds` | Integer | `300` | Cooldown after exhaustion; allowed 60–86400 |
+
 | `StateDirectory` | Path | `C:\ProgramData\ServerStartupOrchestrator\State` | Persistent retry/incident state directory |
 
 ### `[Maintenance]`
@@ -62,6 +62,7 @@ Maintenance is an action-suppression gate. Read-only probes may continue. Do not
 | Key | Type | Default | Meaning |
 |---|---|---:|---|
 | `Enabled` | Boolean | `false` | Enables notification delivery |
+| `NotifyOnLoadDeferral` | Boolean | `true` | Queue a Telegram notification when a start candidate is deferred by high or Unknown host load |
 | `EncryptedBotToken` | String | empty | DPAPI ciphertext only; never plaintext |
 | `AdminChatId` | String | empty | Destination identifier; validate before enabling |
 | `RequestTimeoutSeconds` | Integer | `8` | Per-request timeout; allowed 2–30 |
@@ -96,10 +97,19 @@ One section per component. The section suffix is a stable lowercase ID and must 
 | `OptionalDependencies` | List | no | Comma-separated IDs; visible but do not block start |
 | `ProbeSet` | List | yes | Named probe identifiers defined by the implementation |
 | `ActionPolicy` | Enum | yes | `ObserveOnly` or `StartIfStopped` |
-| `StartTimeoutSeconds` | Integer | no | Component-specific override |
-| `ReadinessTimeoutSeconds` | Integer | no | Component-specific override |
+| `ServiceStartTimeoutSeconds` | Integer | no | Component-specific SCM start timeout override |
+| `ReadinessTimeoutSeconds` | Integer | no | Component-specific application-readiness timeout override |
+| `ProcessName` | String | conditional | Exact process image name for ProcessExists probes |
+| `SqlServer` | String | conditional | SQL host or local endpoint; validated structured field, not an arbitrary connection string |
+| `SqlInstance` | String | conditional | Named SQL instance; dynamic port discovery must be verified |
+| `SqlDatabase` | String | conditional | Database whose ONLINE state is required; SELECT 1 against master alone does not prove this |
+| `HttpUrl` | Absolute URL | conditional | Explicit HTTP(S) health endpoint for a registered HttpEndpointProbe |
+| `ExpectedHttpStatusCode` | Integer | conditional | Expected status code for the registered HTTP probe |
+| `TcpHost` | Host | conditional | Host for a registered static-port TCP probe |
+| `TcpPort` | Integer | conditional | Confirmed static TCP port; do not use for dynamic SQL instance ports |
+| `StableRunningSeconds` | Integer | conditional | Continuous SCM Running interval for ServiceOnlyStableProbe |
 
-Load-gate settings are scheduling hints and do not affect component readiness. Unknown load is not zero. If load remains high or unknown through `MaxLoadWaitSeconds`, the candidate is deferred for that scheduling attempt; the timeout does not authorize a forced start.
+Load-gate settings are scheduling hints and do not affect component readiness. Unknown load is not zero. If load remains high or unknown through `MaxLoadWaitSeconds`, the component enters DeferredByLoad; the timeout does not authorize a forced start. If enabled, Telegram notification is queued according to NotifyOnLoadDeferral.
 
 No per-component setting may override the global `DryRun=true` or `ActionsEnabled=false` safety gates. This contract intentionally has no `RestartIfDegraded`, `Stop`, or `KillProcess` action.
 

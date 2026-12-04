@@ -113,7 +113,8 @@ var tests = new (string Name, Action Run)[]
     ("Pipeline latches Critical after exhausted Issued attempt", StartupReconciliationPipelineTests.All[2].Run),
     ("Pipeline keeps gate closed on Unknown component facts", StartupReconciliationPipelineTests.All[3].Run),
     ("Pipeline aborts on reconciliation persistence failure", StartupReconciliationPipelineTests.All[4].Run),
-    ("Pipeline keeps first baseline pass observation-only", StartupReconciliationPipelineTests.All[5].Run)
+    ("Pipeline keeps first baseline pass observation-only", StartupReconciliationPipelineTests.All[5].Run),
+    ("Pipeline persists Running-but-NotReady and keeps the gate closed", StartupReconciliationPipelineTests.All[6].Run)
 };
 
 var failures = new List<string>();

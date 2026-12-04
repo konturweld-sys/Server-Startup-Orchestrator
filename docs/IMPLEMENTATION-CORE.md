@@ -19,6 +19,7 @@ The first Core commit defines:
 - ServerLoadSnapshot: nullable CPU Utility and disk queue metrics; invalid/missing metrics are Unknown.
 - IReadinessProbe and immutable ProbeResult contracts.
 - LoadWindowEvaluator: pure evaluation of a complete consecutive sample window.
+- OrchestrationObservation and OrchestrationStateEvaluator: deterministic projection of watchdog observations into orchestration state, including a latched Critical incident.
 
 ## 3. Load-window implementation rules
 
@@ -54,6 +55,9 @@ Counter exceptions, missing instances, non-finite values, and stale samples map 
 
 ## 7. Current implementation files
 
+- `Domain/OrchestrationObservation.cs` and `Domain/OrchestrationStateEvaluator.cs`
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free automated assertion runner (15 checks)
+
 - `Domain/ReadinessStatus.cs`
 - `Domain/ManagementPolicy.cs`
 - `Domain/OrchestrationState.cs`
@@ -66,10 +70,10 @@ These files are committed but have not yet been compiled or test-executed in the
 
 ## 8. Build and verification gate
 
-The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Once verified:
+The exact SDK patch is intentionally not pinned until verified on the development workstation. Do not invent a global.json version. Run the dependency-free Core test runner with `dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj`. Once the SDK is verified:
 - pin the SDK in global.json;
-- create the Windows Worker Service host project;
-- add deterministic unit tests for state transitions, load-window evaluation, dependency graph validation, and configuration parsing;
-- build and run tests before advancing to Windows-specific adapters.
+- build Core and execute all 15 current assertions;
+- extend tests for dependency graph validation, configuration parsing, and retry accounting;
+- then create the Windows Worker Service host project.
 
 No production host changes or service installation are part of this stage.

@@ -229,20 +229,6 @@ public sealed class FileSystemOutboxStore
                    System.Globalization.CultureInfo.InvariantCulture, out sequence);
     }
 
-    private static bool TryParseFileOrder(string path, out DateTime timestamp, out long sequence)
-    {
-        timestamp = default;
-        sequence = 0;
-        var parts = Path.GetFileName(path).Split('_');
-        return parts.Length >= 3 &&
-               DateTime.TryParseExact(parts[0], "yyyyMMdd'T'HHmmssfff'Z'",
-                   System.Globalization.CultureInfo.InvariantCulture,
-                   System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
-                   out timestamp) &&
-               long.TryParse(parts[1], System.Globalization.NumberStyles.None,
-                   System.Globalization.CultureInfo.InvariantCulture, out sequence);
-    }
-
     private void Quarantine(string sourcePath)
     {
         Directory.CreateDirectory(_corruptedDirectory);

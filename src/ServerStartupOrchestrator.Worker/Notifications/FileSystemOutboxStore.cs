@@ -118,10 +118,13 @@ public sealed class FileSystemOutboxStore
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
-                        FileShare.Read, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
-                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    OutboxEnvelope? envelope;
+                    await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.Read, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                    {
+                        envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                            input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    }
                     if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
                         envelope.Event.EventId == Guid.Empty)
                         throw new JsonException("Outbox record has an invalid envelope.");
@@ -161,10 +164,13 @@ public sealed class FileSystemOutboxStore
             var path = Path.Combine(_directory, fileName);
             if (File.Exists(path))
             {
-                await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
-                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
-                    input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                OutboxEnvelope? envelope;
+                await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                }
                 if (envelope?.Event?.EventCode == "OsBootSummary")
                     WriteBootSummaryReceipt(envelope.Event.EventId);
                 File.Delete(path);

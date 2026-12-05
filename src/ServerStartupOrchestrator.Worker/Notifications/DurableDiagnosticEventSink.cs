@@ -23,7 +23,9 @@ public sealed class DurableDiagnosticEventSink(
         if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical ||
             item.EventCode == "OsBootSummary")
         {
-            await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+            var accepted = await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+            if (!accepted)
+                throw new OutboxCapacityException("Telegram outbox is at capacity and contains only Critical records.");
         }
     }
 }

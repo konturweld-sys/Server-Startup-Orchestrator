@@ -37,7 +37,9 @@ internal static class OrchestratorRuntimeLoopTests
             return Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow));
         });
         var boot = new FakeBoot(Boot(clock.UtcNow));
-        var dispatcher = Dispatcher(new RecordingSink());
+        var sink = new RecordingSink();
+        var dispatcher = Dispatcher(sink);
+        var consumer = dispatcher.RunAsync(CancellationToken.None);
         var components = new[] { Component("worker", ManagementPolicy.ObserveOnly) };
         var runtime = Runtime(Config(components, stabilization: 5), store, observer, boot,
             new FakeLoad(clock), new FakeCommands(), dispatcher, clock);
@@ -45,7 +47,11 @@ internal static class OrchestratorRuntimeLoopTests
         using var stop = new CancellationTokenSource();
         clock.Attach(stop);
         runtime.RunAsync(stop.Token).GetAwaiter().GetResult();
+        dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        consumer.GetAwaiter().GetResult();
 
+        Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
+        Equal(false, sink.Items.Any(item => item.EventCode == "ComponentState" && item.State == "Healthy"));
         Equal(1, boot.CallCount);
         Equal(2, observer.CallCount);
         Equal(1, store.SaveCount); // One boot baseline commit; watchdog ticks do not rewrite it.

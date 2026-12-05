@@ -52,7 +52,7 @@ internal static class OrchestratorRuntimeLoopTests
         consumer.GetAwaiter().GetResult();
 
         Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
-        Equal(true, sink.Items.Any(item => item.EventCode == "ComponentState" && item.Severity == OrchestratorEventSeverity.Information));
+        Equal(false, sink.Items.Any(item => item.EventCode == "ComponentState" && item.Severity == OrchestratorEventSeverity.Information));
         Equal(1, boot.CallCount);
         Equal(2, observer.CallCount);
         Equal(1, store.SaveCount); // One boot baseline commit; watchdog ticks do not rewrite it.

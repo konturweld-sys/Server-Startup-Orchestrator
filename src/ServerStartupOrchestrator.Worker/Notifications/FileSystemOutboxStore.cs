@@ -172,8 +172,18 @@ public sealed class FileSystemOutboxStore
                         input, JsonOptions, cancellationToken).ConfigureAwait(false);
                 }
                 if (envelope?.Event?.EventCode == "OsBootSummary")
+                {
+                    // The receipt is authoritative once Telegram has acknowledged the
+                    // message. A stale queue-file cleanup failure must not trigger resend.
                     WriteBootSummaryReceipt(envelope.Event.EventId);
-                File.Delete(path);
+                    try { File.Delete(path); }
+                    catch (IOException) { /* ReadOldestAsync will skip this record by receipt. */ }
+                    catch (UnauthorizedAccessException) { /* Receipt still prevents duplicate delivery. */ }
+                }
+                else
+                {
+                    File.Delete(path);
+                }
             }
         }
         finally

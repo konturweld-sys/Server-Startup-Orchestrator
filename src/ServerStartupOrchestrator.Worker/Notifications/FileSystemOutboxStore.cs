@@ -37,7 +37,7 @@ public sealed class FileSystemOutboxStore
 
     public string DirectoryPath => _directory;
 
-    public async ValueTask EnqueueAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+    public async ValueTask<bool> EnqueueAsync(OrchestratorEvent item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         cancellationToken.ThrowIfCancellationRequested();
@@ -50,7 +50,7 @@ public sealed class FileSystemOutboxStore
             Directory.CreateDirectory(_directory);
             if (HasQueuedEvent(safeEvent.EventId) ||
                 safeEvent.EventCode == "OsBootSummary" && HasDeliveredBootSummary(safeEvent.EventId))
-                return;
+                return true;
 
             var createdAtUtc = DateTimeOffset.UtcNow;
             long sequence = 0;
@@ -71,7 +71,7 @@ public sealed class FileSystemOutboxStore
                 System.Globalization.CultureInfo.InvariantCulture);
             var fileName = $"{timestamp}_{sequence:D10}_{safeEvent.EventId:N}.json";
             if (!await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false))
-                return;
+                return false;
 
             var targetPath = Path.Combine(_directory, fileName);
             temporaryPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
@@ -88,6 +88,7 @@ public sealed class FileSystemOutboxStore
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, targetPath, overwrite: false);
             temporaryPath = null;
+            return true;
         }
         finally
         {

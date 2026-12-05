@@ -125,7 +125,7 @@ public sealed class OrchestratorRuntimeLoop(
                     snapshot.BootBaseline is { } bootBaseline)
                 {
                     startupSummaryPublished = await TryPublishOsBootSummaryAsync(
-                        result, gate, bootBaseline.LastKnownBootId, cancellationToken).ConfigureAwait(false);
+                        result, bootBaseline.LastKnownBootId, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -387,7 +387,6 @@ public sealed class OrchestratorRuntimeLoop(
 
     private async Task<bool> TryPublishOsBootSummaryAsync(
         SchedulingCycleResult result,
-        StartupGateState gate,
         string bootId,
         CancellationToken cancellationToken)
     {

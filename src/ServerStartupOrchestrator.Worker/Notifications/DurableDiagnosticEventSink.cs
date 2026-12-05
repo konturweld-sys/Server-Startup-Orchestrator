@@ -19,7 +19,7 @@ public sealed class DurableDiagnosticEventSink(
             eventLogWriter(item);
 
         // Telegram receives actionable alerts plus the single OS-boot summary.
-        // Routine informational component states remain available to other sinks.
+        // Any informational event reaching this adapter stays out of Telegram unless it is the boot summary.
         if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical ||
             item.EventCode == "OsBootSummary")
         {

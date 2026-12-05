@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current status:** Stages 1–5.5 are implemented and CI-verified. PR #1 (`e98d49d`), PR #2 (`ab3c238`), and PR #3 (merge commit `dd5d9de`) are incorporated into `main`. Core assertions: **140/140**. GitHub Actions runs the Core assertions on Ubuntu and Windows; Windows also builds the Worker and runs `--smoke-test`. Stage 6.1 inventory is complete. No production deployment or service-control action has been performed.
+**Current status:** Stages 1–5.5 are implemented and CI-verified. PR #1 (`e98d49d`), PR #2 (`ab3c238`), PR #3 (merge commit `dd5d9de`), and PR #4 (merge commit `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`) are incorporated into `main`. Core assertions: **140/140**. GitHub Actions runs the Core assertions on Ubuntu and Windows; Windows also builds the Worker and runs `--smoke-test`. Stage 6.1 inventory is complete. PR #5 prepares the target-specific Stage 6.2 template and deployment documentation; production deployment remains separately gated.
 
 ## Stage 0 — Repository and design baseline
 
@@ -13,9 +13,7 @@
 - [x] Define load-aware startup scheduling, nullable host metrics, stable-window gating, and safe deferral.
 - [x] Separate development workstation requirements from production runtime/deployment requirements.
 - [x] Verify workstation .NET 10 SDK baseline and add `global.json`.
-- [ ] Select framework-dependent or self-contained publishing before production deployment.
-
-**Note:** Visual Studio and the .NET SDK are development-workstation requirements. Production runtime prerequisites depend on the publish model selected later.
+- [x] Select self-contained `win-x64` publication for the initial deployment package; package validation remains a Phase 6.2 preparation gate.
 
 ## Stage 1 — Safe application skeleton
 
@@ -70,6 +68,13 @@
 
 CI run: [47417504389](https://github.com/konturweld-sys/Server-Startup-Orchestrator/actions/runs/47417504389).
 
+## SDK baseline and status synchronization — PR #4
+
+- [x] Add root `global.json` with SDK `10.0.100` and `rollForward=latestFeature`.
+- [x] Synchronize README, roadmap, and Core implementation/test status with the Stage 5.5 and 140-assertion baseline.
+- [x] Verify CI on Ubuntu and Windows with the `10.0.x` SDK selector.
+- [x] Merge PR #4 as `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`.
+
 ## Stage 6 — Operational validation
 
 ### Phase 6.1 — Read-only target inventory
@@ -77,16 +82,47 @@ CI run: [47417504389](https://github.com/konturweld-sys/Server-Startup-Orchestra
 - [x] Complete read-only inventory of `WIN-VAJ2LG8GNKM`.
 - [x] Verify Windows performance counter availability and baseline sampling.
 - [x] Verify LocalSystem SQL connectivity and read-only query execution against both SQL instances.
+- [x] Confirm RabbitMQ AMQP listener on TCP 5672.
+- [x] Inventory 1C agent, cluster manager, worker and RAS process/service topology; preserve platform version 8.3.12.1529.
+- [x] Confirm SOLIDWORKS Electrical `tew_*` databases use `.\SQLEXPRESS`.
+- [x] Confirm Gitea is configured for MSSQL.
 - [x] Record inventory and verify deployment backup integrity.
 
-**Status:** complete. No service installation or service-control action was performed.
+**Status:** complete. Inventory was read-only; no service installation or service-control action was performed. `SQLAgent$SQLEXPRESS` is disabled and excluded from the monitored component map.
+
+### Approved Phase 6.2 observation set
+
+The target-specific template contains the following 15 components:
+
+| Component ID | Service / process |
+|---|---|
+| `sql-default` | `MSSQLSERVER` |
+| `sql-express` | `MSSQL$SQLEXPRESS` |
+| `sql-agent` | `SQLSERVERAGENT` |
+| `rabbitmq` | `RabbitMQ` |
+| `sw-flexnet` | `SolidWorks Flexnet Server` |
+| `sw-electrical` | `ewserver` |
+| `onec-agent` | `1C_PDM_8.3.12_Server_Agent` |
+| `onec-ras` | `1C_RAS_8.3.12.1529` |
+| `onec-cluster-manager` | `rmngr` |
+| `onec-worker` | `rphost` |
+| `pdm-archive` | `ArchiveServerService` |
+| `pdm-database` | `ConisioDbServer` |
+| `manage-data` | `DataServicesService` |
+| `manage-email` | `EmailServerService` |
+| `gitea` | `gitea` |
+
+All 15 entries are configured `ActionPolicy=ObserveOnly`. The global gates are `DryRun=true` and `ActionsEnabled=false`. The Electrical component declares `RequiredDependencies=sql-express`. The template is an observation configuration, not permission to execute service-control operations.
 
 ### Phase 6.2 — Prepare and authorize ObserveOnly deployment
 
-- [ ] Finalize and review target `ServerStartupOrchestrator.ini`; keep `ActionPolicy=ObserveOnly`, `DryRun=true`, and `ActionsEnabled=false`.
+- [ ] Review and merge PR #5 containing the 15-component target template and deployment documentation.
+- [ ] Publish the Worker locally as self-contained `win-x64`; record artifact hash and source commit.
+- [ ] Run the published executable with `--smoke-test`.
+- [ ] Validate the target INI locally with non-production test credentials/IDs; replace no production values during validation.
 - [ ] Confirm LocalSystem service identity, DPAPI CurrentUser token provisioning, NTFS ACLs, paths, and log/Outbox permissions.
 - [ ] Review installation, backup, rollback, and uninstall procedures.
-- [ ] Review configuration and obtain separate explicit authorization before installing the Worker service.
+- [ ] Obtain separate explicit authorization before installing the Worker service on `WIN-VAJ2LG8GNKM`.
 - [ ] Install in ObserveOnly mode only after all gates above pass.
 
 ### Phase 6.3 — ObserveOnly operation and evidence review
@@ -109,7 +145,6 @@ CI run: [47417504389](https://github.com/konturweld-sys/Server-Startup-Orchestra
 
 ## Stage 7 — Production rollout (separate authorization required)
 
-- [ ] Finalize publish model and production runtime prerequisites.
 - [ ] Confirm service identity, ACLs, backups, rollback, and operational ownership.
 - [ ] Obtain explicit approval for the specific rollout.
 - [ ] Perform only the approved installation/configuration steps.

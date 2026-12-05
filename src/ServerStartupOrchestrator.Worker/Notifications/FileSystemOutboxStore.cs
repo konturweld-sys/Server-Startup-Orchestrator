@@ -48,7 +48,7 @@ public sealed class FileSystemOutboxStore
         try
         {
             Directory.CreateDirectory(_directory);
-            if (HasQueuedEvent(safeEvent.EventId) ||
+            if (await HasQueuedEventAsync(safeEvent.EventId, cancellationToken).ConfigureAwait(false) ||
                 safeEvent.EventCode == "OsBootSummary" && HasDeliveredBootSummary(safeEvent.EventId))
                 return true;
 
@@ -199,9 +199,46 @@ public sealed class FileSystemOutboxStore
         finally { _gate.Release(); }
     }
 
-    private bool HasQueuedEvent(Guid eventId) =>
-        Directory.Exists(_directory) &&
-        Directory.GetFiles(_directory, $"*_{eventId:N}.json", SearchOption.TopDirectoryOnly).Length > 0;
+    private async ValueTask<bool> HasQueuedEventAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(_directory))
+            return false;
+
+        foreach (var path in Directory.GetFiles(_directory, $"*_{eventId:N}.json", SearchOption.TopDirectoryOnly))
+        {
+            OutboxEnvelope? envelope;
+            try
+            {
+                await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (JsonException)
+            {
+                Quarantine(path);
+                continue;
+            }
+            catch (NotSupportedException)
+            {
+                Quarantine(path);
+                continue;
+            }
+
+            if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
+                envelope.Event.EventId != eventId)
+            {
+                Quarantine(path);
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
 
     private bool HasDeliveredBootSummary(Guid eventId) =>
         File.Exists(Path.Combine(_deliveredDirectory, $"{eventId:N}.receipt"));

@@ -416,8 +416,9 @@ public sealed class OrchestratorRuntimeLoop(
                     ScheduledComponentStatus.WaitingForRetry => OrchestratorEventSeverity.Warning,
                 _ => OrchestratorEventSeverity.Information
             };
-            // Healthy is represented by the one-time OS-boot summary, not periodic messages.
-            if (component.Status == ScheduledComponentStatus.Healthy)
+            // Routine informational component states are represented by the one-time
+            // OS-boot summary. During runtime, only Warning/Critical states go to Telegram.
+            if (severity == OrchestratorEventSeverity.Information)
                 continue;
 
             _notifications.TryEnqueue(new OrchestratorEvent(

@@ -247,7 +247,8 @@ public sealed class FileSystemOutboxStore
                         FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
                     var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
                         input, JsonOptions, cancellationToken).ConfigureAwait(false);
-                    if (envelope?.Event?.Severity != OrchestratorEventSeverity.Critical)
+                    if (envelope?.Event?.Severity != OrchestratorEventSeverity.Critical &&
+                        envelope?.Event?.EventCode != "OsBootSummary")
                     {
                         victim = path;
                         break;
@@ -267,7 +268,7 @@ public sealed class FileSystemOutboxStore
 
             if (victim is null)
             {
-                // Critical records are durable and take precedence over the soft cap.
+                // Critical alerts and the one-time OS boot summary are never evicted to satisfy the soft cap.
                 return incomingSeverity == OrchestratorEventSeverity.Critical;
             }
 

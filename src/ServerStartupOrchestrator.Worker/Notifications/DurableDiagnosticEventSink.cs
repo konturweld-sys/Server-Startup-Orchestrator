@@ -5,14 +5,18 @@ namespace ServerStartupOrchestrator.Worker.Notifications;
 /// <summary>Performs local Event Log reporting before committing the durable Telegram outbox record.</summary>
 public sealed class DurableDiagnosticEventSink(
     FileSystemOutboxStore outbox,
-    WindowsEventLogSink eventLog) : IOrchestratorEventSink
+    WindowsEventLogSink eventLog,
+    Action<OrchestratorEvent>? eventLogWriter = null) : IOrchestratorEventSink
 {
     public async ValueTask DeliverAsync(OrchestratorEvent item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         // Event Log remains independent of Telegram filtering. Its adapter decides
         // which severities are meaningful for the Windows Application log.
-        eventLog.TryWrite(item);
+        if (eventLogWriter is null)
+            eventLog.TryWrite(item);
+        else
+            eventLogWriter(item);
 
         // Telegram receives actionable alerts plus the single OS-boot summary.
         // Routine informational component states remain available to other sinks.

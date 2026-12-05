@@ -74,6 +74,17 @@ internal static class WindowsOutboxSelfTests
         if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 1)
             throw new InvalidOperationException("Repeated enqueue created duplicate OS boot summary records.");
 
+        using var corruptTemp = new TemporaryDirectory();
+        var corruptReports = new List<string>();
+        var corruptStore = new FileSystemOutboxStore(corruptTemp.Path, corruptionReporter: corruptReports.Add);
+        var corruptPath = Path.Combine(corruptTemp.Path,
+            $"20261205T000000000Z_0000000000_{bootSummary.EventId:N}.json");
+        await File.WriteAllTextAsync(corruptPath, "{ not-json").ConfigureAwait(false);
+        if (!await corruptStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false) ||
+            await corruptStore.CountAsync(CancellationToken.None).ConfigureAwait(false) != 1 ||
+            corruptReports.Count != 1)
+            throw new InvalidOperationException("A corrupt queued summary was mistaken for a durable valid record.");
+
         var record = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false)
             ?? throw new InvalidOperationException("OS boot summary was not persisted.");
         await store.AcknowledgeDeliveredAsync(record.FileName, CancellationToken.None).ConfigureAwait(false);

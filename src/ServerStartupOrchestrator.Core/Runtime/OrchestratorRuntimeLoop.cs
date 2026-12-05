@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Notifications;
@@ -119,10 +121,11 @@ public sealed class OrchestratorRuntimeLoop(
                 snapshot = committedAfterSchedule;
                 schedulingResult = result;
                 PublishSchedulingEvents(result, committedAfterSchedule);
-                if (!startupSummaryPublished && gate.RestartKind != RestartKind.OrchestratorRestartOnly)
+                if (!startupSummaryPublished && gate.IsBootReconciled &&
+                    snapshot.BootBaseline is { } bootBaseline)
                 {
-                    PublishOsBootSummary(result, gate);
-                    startupSummaryPublished = true;
+                    startupSummaryPublished = await TryPublishOsBootSummaryAsync(
+                        result, gate, bootBaseline.LastKnownBootId, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -382,25 +385,52 @@ public sealed class OrchestratorRuntimeLoop(
             eventCode, state, effective.SummaryReason, severity));
     }
 
-    private void PublishOsBootSummary(SchedulingCycleResult result, StartupGateState gate)
+    private async Task<bool> TryPublishOsBootSummaryAsync(
+        SchedulingCycleResult result,
+        StartupGateState gate,
+        string bootId,
+        CancellationToken cancellationToken)
     {
         var total = result.Components.Count;
         var healthy = result.Components.Values.Count(component =>
             component.Status == ScheduledComponentStatus.Healthy);
         var issues = total - healthy;
-        var severity = issues == 0 && gate.IsBootReconciled
+        var severity = issues == 0
             ? OrchestratorEventSeverity.Information
             : OrchestratorEventSeverity.Warning;
         var reason = issues == 0
             ? $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy."
             : $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy; {issues} require attention.";
-        if (!gate.IsBootReconciled)
-            reason += " Boot reconciliation is not complete.";
 
-        _notifications.TryEnqueue(new OrchestratorEvent(
-            Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), "os-startup", null,
+        var item = new OrchestratorEvent(
+            CreateBootSummaryEventId(bootId), _clock.UtcNow.ToUniversalTime(), "os-startup", null,
             "OsBootSummary", severity == OrchestratorEventSeverity.Information ? "Healthy" : "AttentionRequired",
-            reason, severity));
+            reason, severity);
+        try
+        {
+            // Bypass the volatile in-memory channel: the host sink commits this event
+            // to the durable outbox before the runtime considers this boot summarized.
+            await _notifications.DeliverDurablyAsync(item, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Retry on the next watchdog cycle. A stable event ID plus outbox receipt
+            // prevents duplicate Telegram messages after an orchestrator-only restart.
+            return false;
+        }
+    }
+
+    private static Guid CreateBootSummaryEventId(string bootId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bootId);
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes("ServerStartupOrchestrator:OsBootSummary:" +
+            bootId.Trim().ToUpperInvariant()));
+        return new Guid(bytes.AsSpan(0, 16));
     }
 
     private void PublishSchedulingEvents(SchedulingCycleResult result, RecoveryStateSnapshot snapshot)
@@ -416,10 +446,8 @@ public sealed class OrchestratorRuntimeLoop(
                     ScheduledComponentStatus.WaitingForRetry => OrchestratorEventSeverity.Warning,
                 _ => OrchestratorEventSeverity.Information
             };
-            // Routine informational component states are represented by the one-time
-            // OS-boot summary. During runtime, only Warning/Critical states go to Telegram.
-            if (severity == OrchestratorEventSeverity.Information)
-                continue;
+            // Keep all component states flowing through the shared sink. The host
+            // adapter applies Telegram-specific filtering while retaining other sinks.
 
             _notifications.TryEnqueue(new OrchestratorEvent(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), component.ComponentId,

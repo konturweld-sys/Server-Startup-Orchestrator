@@ -83,6 +83,19 @@ internal static class WindowsOutboxSelfTests
         await store.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false);
         if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 0)
             throw new InvalidOperationException("Delivered OS boot summary was re-enqueued after service restart.");
+
+        using var pressureTemp = new TemporaryDirectory();
+        var pressureStore = new FileSystemOutboxStore(pressureTemp.Path, maximumFiles: 1);
+        var critical = Event("critical-pressure", OrchestratorEventSeverity.Critical, "critical");
+        await pressureStore.EnqueueAsync(critical, CancellationToken.None).ConfigureAwait(false);
+        if (await pressureStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false))
+            throw new InvalidOperationException("Boot summary should report a retryable rejection when the outbox is full of Critical records.");
+
+        var criticalRecord = await pressureStore.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Critical pressure record disappeared.");
+        await pressureStore.AcknowledgeDeliveredAsync(criticalRecord.FileName, CancellationToken.None).ConfigureAwait(false);
+        if (!await pressureStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false))
+            throw new InvalidOperationException("Boot summary was not accepted after outbox capacity became available.");
     }
 
     private static async Task VerifyTelegramFilteringKeepsEventLogAsync()

@@ -17,7 +17,7 @@ dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrc
 
 dotnet publish src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish\win-x64
 
-.\publish\win-x64\ServerStartupOrchestrator.exe --smoke-test
+.\publish\win-x64\ServerStartupOrchestrator.Worker.exe --smoke-test
 ~~~
 
 Проверка конфигурации выполняется отдельно с копией целевого шаблона и временными тестовыми значениями. Не используйте реальный Telegram token, AdminChatId или производственные секреты. Плейсхолдеры заменяются тестовыми значениями до семантической валидации. Проверка DPAPI расшифрования должна использовать тестовый ciphertext в тестовом контексте, не Production.
@@ -54,7 +54,7 @@ OrchestratorWorker расшифровывает EncryptedBotToken с облас�
 
 ## 6. Безопасный регламент Фазы 6.2 (ObserveOnly)
 
-1. После отдельного разрешения скопировать проверенный ServerStartupOrchestrator.exe в Program Files/ServerStartupOrchestrator.
+1. После отдельного разрешения скопировать проверенный ServerStartupOrchestrator.Worker.exe в Program Files/ServerStartupOrchestrator.
 2. Скопировать целевой шаблон в ProgramData/ServerStartupOrchestrator/ServerStartupOrchestrator.ini (UTF-8 без BOM), предварительно заполнив значения по утверждённой процедуре.
 3. Перед регистрацией службы проверить DryRun=true, ActionsEnabled=false, ActionPolicy=ObserveOnly у всех 15 компонентов, имена служб, порты, SQL endpoint и Gitea URL.
 4. Проверить LocalSystem DPAPI ciphertext и числовой Telegram AdminChatId, если Telegram включён.

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Current status:** Stages 1–5.5 are implemented and CI-verified. PR #1 (`e98d49d`), PR #2 (`ab3c238`), PR #3 (merge commit `dd5d9de`), and PR #4 (merge commit `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`) are incorporated into `main`. Core assertions: **140/140**. GitHub Actions runs the Core assertions on Ubuntu and Windows; Windows also builds the Worker and runs `--smoke-test`. Stage 6.1 inventory is complete. PR #5 prepares the target-specific Stage 6.2 template and deployment documentation; production deployment remains separately gated.
+**Current status:** Stages 1–5.5 are implemented and CI-verified. PR #1 (`e98d49d`), PR #2 (`ab3c238`), PR #3 (merge commit `dd5d9de`), PR #4 (merge commit `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`), and PR #5 (merge commit `037605e48f79e39bdab1bbb2e256fb2efc39c131`) are incorporated into `main`. Core assertions: **140/140**. GitHub Actions runs the Core assertions on Ubuntu and Windows; Windows also builds the Worker and runs `--smoke-test`. Stage 6.1 inventory is complete. Phase 6.2 preparation is merged; package validation and production deployment remain separate gates.
 
 ## Stage 0 — Repository and design baseline
 
@@ -116,7 +116,7 @@ All 15 entries are configured `ActionPolicy=ObserveOnly`. The global gates are `
 
 ### Phase 6.2 — Prepare and authorize ObserveOnly deployment
 
-- [ ] Review and merge PR #5 containing the 15-component target template and deployment documentation.
+- [x] Review and merge PR #5 containing the 15-component target template and deployment documentation (`037605e48f79e39bdab1bbb2e256fb2efc39c131`).
 - [ ] Publish the Worker locally as self-contained `win-x64`; record artifact hash and source commit.
 - [ ] Run the published executable with `--smoke-test`.
 - [ ] Validate the target INI locally with non-production test credentials/IDs; replace no production values during validation.

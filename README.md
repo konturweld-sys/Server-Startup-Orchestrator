@@ -11,7 +11,7 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 - GitHub Actions: **140/140 Core assertions passed** on `ubuntu-latest` and `windows-latest`; the Windows job also builds the Worker and passes `--smoke-test`. CI installs the .NET 10 SDK through `10.0.x`.
 - PR #3 added LF/CRLF normalization coverage and runs the complete Core assertion runner on Windows CI. The merged main commit is `dd5d9de638ae331a5081f843ac0bf6dbb3a70bb5`.
 - PR #4 was merged into `main` as `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`; it pins the SDK baseline in `global.json` to `10.0.100` with `latestFeature` roll-forward and synchronizes implementation/roadmap status.
-- PR #5 prepares the target-specific 15-component ObserveOnly template and build/deployment procedure. Its CI and merge status are tracked by the pull request; it is not a production deployment.
+- PR #5 was merged into `main` as `037605e48f79e39bdab1bbb2e256fb2efc39c131`; it adds the target-specific 15-component ObserveOnly template and build/deployment procedure. This is preparation only, not a production deployment.
 
 **Stage 6 status:** Phase 6.1 read-only inventory of `WIN-VAJ2LG8GNKM` is complete. Phase 6.2 ObserveOnly package validation and deployment are separate gates. No production service-control action has been enabled or performed.
 

@@ -71,6 +71,7 @@ public sealed class OrchestratorRuntimeLoop(
                 "Initial startup reconciliation failed: " + exception.Message);
         }
         PublishGateEvent(gate);
+        var startupSummaryPublished = false;
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -118,6 +119,11 @@ public sealed class OrchestratorRuntimeLoop(
                 snapshot = committedAfterSchedule;
                 schedulingResult = result;
                 PublishSchedulingEvents(result, committedAfterSchedule);
+                if (!startupSummaryPublished && gate.RestartKind != RestartKind.OrchestratorRestartOnly)
+                {
+                    PublishOsBootSummary(result, gate);
+                    startupSummaryPublished = true;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -366,9 +372,35 @@ public sealed class OrchestratorRuntimeLoop(
             : effective.CanExecuteScmCommands ? OrchestratorEventSeverity.Information
             : OrchestratorEventSeverity.Warning;
         var eventCode = storageFailure ? "StartupGateStorageFailure" : "StartupGateChanged";
+        // Expected gate states (for example ObserveOnly/DryRun) are not Telegram alerts.
+        // The first completed watchdog cycle emits one OS-boot summary instead.
+        if (!storageFailure && effective.RestartKind != RestartKind.Indeterminate)
+            return;
+
         _notifications.TryEnqueue(new OrchestratorEvent(
             Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), "startup-gate", null,
             eventCode, state, effective.SummaryReason, severity));
+    }
+
+    private void PublishOsBootSummary(SchedulingCycleResult result, StartupGateState gate)
+    {
+        var total = result.Components.Count;
+        var healthy = result.Components.Values.Count(component =>
+            component.Status == ScheduledComponentStatus.Healthy);
+        var issues = total - healthy;
+        var severity = issues == 0 && gate.IsBootReconciled
+            ? OrchestratorEventSeverity.Information
+            : OrchestratorEventSeverity.Warning;
+        var reason = issues == 0
+            ? $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy."
+            : $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy; {issues} require attention.";
+        if (!gate.IsBootReconciled)
+            reason += " Boot reconciliation is not complete.";
+
+        _notifications.TryEnqueue(new OrchestratorEvent(
+            Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), "os-startup", null,
+            "OsBootSummary", severity == OrchestratorEventSeverity.Information ? "Healthy" : "AttentionRequired",
+            reason, severity));
     }
 
     private void PublishSchedulingEvents(SchedulingCycleResult result, RecoveryStateSnapshot snapshot)
@@ -384,6 +416,10 @@ public sealed class OrchestratorRuntimeLoop(
                     ScheduledComponentStatus.WaitingForRetry => OrchestratorEventSeverity.Warning,
                 _ => OrchestratorEventSeverity.Information
             };
+            // Healthy is represented by the one-time OS-boot summary, not periodic messages.
+            if (component.Status == ScheduledComponentStatus.Healthy)
+                continue;
+
             _notifications.TryEnqueue(new OrchestratorEvent(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), component.ComponentId,
                 incident?.IncidentId, "ComponentState", component.Status.ToString(),

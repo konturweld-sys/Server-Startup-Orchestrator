@@ -17,6 +17,7 @@ public sealed class FileSystemOutboxStore
 
     private readonly string _directory;
     private readonly string _corruptedDirectory;
+    private readonly string _deliveredDirectory;
     private readonly int _maximumFiles;
     private readonly Action<string>? _corruptionReporter;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -29,6 +30,7 @@ public sealed class FileSystemOutboxStore
 
         _directory = Path.GetFullPath(directory);
         _corruptedDirectory = Path.Combine(_directory, "Corrupted");
+        _deliveredDirectory = Path.Combine(_directory, "DeliveredBootSummaries");
         _maximumFiles = maximumFiles;
         _corruptionReporter = corruptionReporter;
     }
@@ -46,6 +48,10 @@ public sealed class FileSystemOutboxStore
         try
         {
             Directory.CreateDirectory(_directory);
+            if (HasQueuedEvent(safeEvent.EventId) ||
+                safeEvent.EventCode == "OsBootSummary" && HasDeliveredBootSummary(safeEvent.EventId))
+                return;
+
             var createdAtUtc = DateTimeOffset.UtcNow;
             long sequence = 0;
             var existingFiles = GetQueueFiles();
@@ -118,6 +124,12 @@ public sealed class FileSystemOutboxStore
                     if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
                         envelope.Event.EventId == Guid.Empty)
                         throw new JsonException("Outbox record has an invalid envelope.");
+                    if (envelope.Event.EventCode == "OsBootSummary" &&
+                        HasDeliveredBootSummary(envelope.Event.EventId))
+                    {
+                        File.Delete(path);
+                        continue;
+                    }
                     return new OutboxRecord(Path.GetFileName(path), envelope.Event, envelope.EnqueuedAtUtc);
                 }
                 catch (JsonException)
@@ -147,7 +159,15 @@ public sealed class FileSystemOutboxStore
         {
             var path = Path.Combine(_directory, fileName);
             if (File.Exists(path))
+            {
+                await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                    input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                if (envelope?.Event?.EventCode == "OsBootSummary")
+                    WriteBootSummaryReceipt(envelope.Event.EventId);
                 File.Delete(path);
+            }
         }
         finally
         {
@@ -160,6 +180,38 @@ public sealed class FileSystemOutboxStore
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { return Directory.Exists(_directory) ? GetQueueFiles().Length : 0; }
         finally { _gate.Release(); }
+    }
+
+    private bool HasQueuedEvent(Guid eventId) =>
+        Directory.Exists(_directory) &&
+        Directory.GetFiles(_directory, $"*_{eventId:N}.json", SearchOption.TopDirectoryOnly).Length > 0;
+
+    private bool HasDeliveredBootSummary(Guid eventId) =>
+        File.Exists(Path.Combine(_deliveredDirectory, $"{eventId:N}.receipt"));
+
+    private void WriteBootSummaryReceipt(Guid eventId)
+    {
+        Directory.CreateDirectory(_deliveredDirectory);
+        var receiptPath = Path.Combine(_deliveredDirectory, $"{eventId:N}.receipt");
+        if (File.Exists(receiptPath))
+            return;
+
+        var temporaryPath = Path.Combine(_deliveredDirectory, $".{eventId:N}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 1, FileOptions.WriteThrough))
+            {
+                output.WriteByte(1);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporaryPath, receiptPath, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
     }
 
     private async ValueTask<bool> EnforceCapacityAsync(

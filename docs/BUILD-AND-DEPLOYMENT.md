@@ -1,77 +1,68 @@
-# Build and Deployment Boundary
+# Сборка и развёртывание Server Startup Orchestrator
 
-**Status:** Design decision record. The development environment has not yet been selected or installed.
+## 1. Требования к среде сборки и политика SDK
 
-## 1. Separate development from production
+- Базовая версия SDK закреплена в корневом global.json: version 10.0.100.
+- Политика rollForward: latestFeature.
+- Локальная сборка подтверждена на .NET SDK 10.0.100.
+- GitHub Actions использует SDK 10.0.x на ubuntu-latest и windows-latest.
+- SDK и Visual Studio устанавливаются только на рабочую станцию. Self-contained пакет не требует .NET Runtime на целевом сервере.
 
-The development workstation and the Windows Server 2025 production host have different responsibilities.
+## 2. Проверка и автономная публикация (win-x64)
 
-### Development workstation
+Перед подготовкой релизного пакета выполняются Core assertions и автономная публикация Worker Service. Обновления runtime безопасности включаются в последующие перепубликации приложения.
 
-The workstation is used for:
+~~~powershell
+dotnet run --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj -c Release
 
-- editing source code;
-- compiling and publishing the application;
-- running unit and integration tests;
-- debugging in a non-production environment;
-- preparing versioned release artifacts.
+dotnet publish src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish\win-x64
 
-Visual Studio and the .NET SDK belong on the development workstation. The choice of IDE does not change the application's runtime architecture.
+.\publish\win-x64\ServerStartupOrchestrator.exe --smoke-test
+~~~
 
-### Production host
+Проверка конфигурации выполняется отдельно с копией целевого шаблона и временными тестовыми значениями. Не используйте реальный Telegram token, AdminChatId или производственные секреты. Плейсхолдеры заменяются тестовыми значениями до семантической валидации. Проверка DPAPI расшифрования должна использовать тестовый ciphertext в тестовом контексте, не Production.
 
-The production host runs only the published Orchestrator application and its required runtime dependencies.
+## 3. Эталонный шаблон целевой конфигурации
 
-- Do not install Visual Studio on the production server.
-- Do not install the .NET SDK on the production server.
-- Do not install or start the Orchestrator Windows service during development.
-- Do not change existing production services as part of a build or test.
-- Runtime installation, service installation, configuration, permissions, and activation are separate deployment operations requiring explicit authorization.
+Файл config/ServerStartupOrchestrator.win-vaj2lg8gnkm.template.ini содержит 15 целевых компонентов. Он предназначен для подготовки Фазы 6.2, а не для непосредственного запуска с незаменёнными плейсхолдерами.
 
-## 2. Target framework and SDK
+- DryRun=true
+- ActionsEnabled=false
+- ActionPolicy=ObserveOnly для всех 15 компонентов
+- SQLAgent$SQLEXPRESS исключена: служба оставлена отключённой
+- rphost.exe остаётся только наблюдаемым managed process
 
-The proposed application target is .NET 10 LTS. The SDK is required on the development workstation to build and test the project.
+Gitea использует локальный health endpoint http://127.0.0.1:3000/api/healthz с ожидаемым HTTP 200. SOLIDWORKS Electrical зависит от SQL Express через RequiredDependencies=sql-express.
 
-The exact SDK patch version must be recorded when the development environment is verified. Pin the SDK through a repository-level `global.json` once the selected SDK is known; do not invent a version in advance.
+## 4. Подготовка каталогов и NTFS ACL на целевом сервере
 
-The production server does not need the SDK. It needs a compatible .NET runtime only if the chosen release is framework-dependent.
+Рабочие каталоги размещаются в C:/ProgramData/ServerStartupOrchestrator:
 
-## 3. Publish model — decision still open
+- State — транзакционное хранилище RecoveryStateSnapshot (schema v2).
+- Notifications — постоянный файловый Outbox Telegram.
+- Logs — резерв под файловые логи; в Stage 6.2 FileLogEnabled=false, используется Windows Event Log.
 
-Two supported deployment models will be evaluated before the first production release:
+Доступ ограничивается отключением наследования и выдачей FullControl только для NT AUTHORITY/SYSTEM и BUILTIN/Administrators. ACL проверяются до запуска службы; ACL существующих каталогов приложений не изменяются.
 
-| Model | Production prerequisites | Trade-off |
-|---|---|---|
-| Framework-dependent | Compatible .NET 10 runtime installed on the server | Smaller application package; runtime lifecycle is managed separately |
-| Self-contained | No separately installed .NET runtime required for the application | Larger package; runtime security updates require republishing the application |
+## 5. Шифрование токена Telegram (DPAPI)
 
-The final choice must account for patch management, rollback, package size, and the server's change-control requirements. No runtime will be installed on the production host until the user explicitly approves the deployment plan.
+OrchestratorWorker расшифровывает EncryptedBotToken с областью защиты DataProtectionScope.CurrentUser.
 
-## 4. Build and release gates
+Для Фазы 6.2 служба планируется под NT AUTHORITY/SYSTEM (LocalSystem). Поэтому финальный DPAPI ciphertext должен быть создан строго в контексте LocalSystem непосредственно на целевом сервере. Шифротекст обычного администратора служба LocalSystem расшифровать не сможет. До отдельного разрешения на производственные действия не подключайтесь к серверу для создания токена.
 
-A release artifact is eligible for deployment only after:
+В репозитории хранятся только плейсхолдеры. Не коммитьте plaintext token, DPAPI ciphertext реального токена, AdminChatId или другие секреты.
 
-1. a clean build from the committed repository state;
-2. all automated tests pass;
-3. static analysis reports are reviewed;
-4. configuration validation is tested using sample data only;
-5. secrets scanning confirms that no real token, password, or connection secret is present;
-6. the artifact version and source commit are recorded;
-7. deployment and rollback instructions are prepared.
+## 6. Безопасный регламент Фазы 6.2 (ObserveOnly)
 
-A successful build is not permission to install, register, start, or enable recovery for the Windows service.
+1. После отдельного разрешения скопировать проверенный ServerStartupOrchestrator.exe в Program Files/ServerStartupOrchestrator.
+2. Скопировать целевой шаблон в ProgramData/ServerStartupOrchestrator/ServerStartupOrchestrator.ini (UTF-8 без BOM), предварительно заполнив значения по утверждённой процедуре.
+3. Перед регистрацией службы проверить DryRun=true, ActionsEnabled=false, ActionPolicy=ObserveOnly у всех 15 компонентов, имена служб, порты, SQL endpoint и Gitea URL.
+4. Проверить LocalSystem DPAPI ciphertext и числовой Telegram AdminChatId, если Telegram включён.
+5. Подготовить State/Notifications/Logs и проверить NTFS ACL.
+6. Зарегистрировать службу с типом запуска Automatic и учётной записью LocalSystem только после отдельного подтверждения установки.
+7. Запустить службу только в ObserveOnly после проверки конфигурации и наличия backup/rollback-процедуры.
+8. Не включать восстановительные SCM-действия в Фазе 6.2. Для этого требуется отдельное решение после анализа 3–5 дней наблюдения.
 
-## 5. Current decisions and open items
+## 7. Граница полномочий
 
-**Decided:**
-- Keep the IDE and SDK on the separate development workstation.
-- Keep the production server free of Visual Studio and the .NET SDK.
-- Use .NET 10 LTS as the proposed target framework.
-- Keep deployment separate from development and require explicit approval.
-
-**Open:**
-- Verify the selected Visual Studio edition and version.
-- Verify the installed .NET 10 SDK on the development workstation.
-- Pin the exact SDK version in `global.json`.
-- Choose framework-dependent or self-contained publishing.
-- Confirm the production runtime prerequisites only after the publish model is selected.
+Успешные CI, локальная сборка, публикация и smoke/config tests не являются разрешением на подключение к Production, копирование файлов, регистрацию/запуск службы или изменение служб Windows. Эти операции выполняются только после отдельного явного согласования.

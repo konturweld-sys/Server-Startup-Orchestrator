@@ -445,8 +445,10 @@ public sealed class OrchestratorRuntimeLoop(
                     ScheduledComponentStatus.WaitingForRetry => OrchestratorEventSeverity.Warning,
                 _ => OrchestratorEventSeverity.Information
             };
-            // Keep all component states flowing through the shared sink. The host
-            // adapter applies Telegram-specific filtering while retaining other sinks.
+            // Healthy component states are intentionally not notification events.
+            // Warning/Critical states continue through the shared sink to Event Log and Telegram.
+            if (severity == OrchestratorEventSeverity.Information)
+                continue;
 
             _notifications.TryEnqueue(new OrchestratorEvent(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), component.ComponentId,

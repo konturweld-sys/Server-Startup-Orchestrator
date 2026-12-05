@@ -18,6 +18,7 @@ internal static class OrchestratorRuntimeLoopTests
     public static IReadOnlyList<(string Name, Action Run)> All =>
     [
         ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", StartupThenPeriodicWatchdog),
+        ("OS boot summary retries after an orchestrator-only restart until durable delivery succeeds", StartupSummaryRetriesAfterOrchestratorRestart),
         ("Runtime retries unresolved startup component and unblocks its dependent", UnresolvedComponentRecovers),
         ("Storage corruption during watchdog closes SCM gate and emits Critical event", StorageCorruptionClosesGate),
         ("Notification deduplicator suppresses repeats until cooldown or state change", NotificationDeduplicates),
@@ -51,13 +52,61 @@ internal static class OrchestratorRuntimeLoopTests
         consumer.GetAwaiter().GetResult();
 
         Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
-        Equal(false, sink.Items.Any(item => item.EventCode == "ComponentState" && item.Severity == OrchestratorEventSeverity.Information));
+        Equal(true, sink.Items.Any(item => item.EventCode == "ComponentState" && item.Severity == OrchestratorEventSeverity.Information));
         Equal(1, boot.CallCount);
         Equal(2, observer.CallCount);
         Equal(1, store.SaveCount); // One boot baseline commit; watchdog ticks do not rewrite it.
         Equal(TimeSpan.FromSeconds(5), clock.Delays[0]);
         Equal(TimeSpan.FromSeconds(18), clock.Delays[1]);
         Equal(TimeSpan.FromSeconds(18), clock.Delays[2]);
+    }
+
+    private static void StartupSummaryRetriesAfterOrchestratorRestart()
+    {
+        var baseline = new BootBaselineState("boot-A", BootTime, InitialNow.AddMinutes(-5), 1);
+        var initial = new RecoveryStateSnapshot(2, 1, InitialNow.AddMinutes(-1),
+            new Dictionary<string, RecoveryIncidentState>(),
+            new Dictionary<string, RecoveryActionIntent>(), baseline);
+        var store = new MemoryStore(initial);
+        var sink = new FailOnceSink();
+        var components = new[] { Component("worker", ManagementPolicy.ObserveOnly) };
+
+        var firstClock = new FakeClock(InitialNow, cancelAfterDelayCount: 1);
+        var firstDispatcher = Dispatcher(sink);
+        var firstRuntime = Runtime(Config(components), store,
+            new DelegateObserver((id, _) => Task.FromResult(
+                Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, firstClock.UtcNow))),
+            new FakeBoot(Boot(firstClock.UtcNow)), new FakeLoad(firstClock),
+            new FakeCommands(), firstDispatcher, firstClock);
+
+        using (var firstStop = new CancellationTokenSource())
+        {
+            firstClock.Attach(firstStop);
+            firstRuntime.RunAsync(firstStop.Token).GetAwaiter().GetResult();
+        }
+        firstDispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+        // The same OS BootId is observed after a service-only restart. The first
+        // durable write failed, so the second runtime must retry the same event.
+        var secondClock = new FakeClock(InitialNow.AddMinutes(1), cancelAfterDelayCount: 1);
+        var secondDispatcher = Dispatcher(sink);
+        var secondRuntime = Runtime(Config(components), store,
+            new DelegateObserver((id, _) => Task.FromResult(
+                Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, secondClock.UtcNow))),
+            new FakeBoot(Boot(secondClock.UtcNow)), new FakeLoad(secondClock),
+            new FakeCommands(), secondDispatcher, secondClock);
+
+        using (var secondStop = new CancellationTokenSource())
+        {
+            secondClock.Attach(secondStop);
+            secondRuntime.RunAsync(secondStop.Token).GetAwaiter().GetResult();
+        }
+        secondDispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+        Equal(2, sink.Attempts.Count);
+        Equal(sink.Attempts[0], sink.Attempts[1]);
+        Equal(1, sink.Delivered.Count);
+        Equal("OsBootSummary", sink.Delivered[0].EventCode);
     }
 
     private static void UnresolvedComponentRecovers()
@@ -411,6 +460,27 @@ internal static class OrchestratorRuntimeLoopTests
                 throw new RecoveryStateConcurrencyException(expectedGeneration, actual);
             Snapshot = snapshot;
             SaveCount++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FailOnceSink : IOrchestratorEventSink
+    {
+        private bool _failed;
+        public List<Guid> Attempts { get; } = [];
+        public List<OrchestratorEvent> Delivered { get; } = [];
+
+        public ValueTask DeliverAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Attempts.Add(item.EventId);
+            if (!_failed)
+            {
+                _failed = true;
+                throw new IOException("Injected durable sink failure before the boot summary was committed.");
+            }
+
+            Delivered.Add(item);
             return ValueTask.CompletedTask;
         }
     }

@@ -10,9 +10,16 @@ public sealed class DurableDiagnosticEventSink(
     public async ValueTask DeliverAsync(OrchestratorEvent item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical)
-            eventLog.TryWrite(item);
+        // Event Log remains independent of Telegram filtering. Its adapter decides
+        // which severities are meaningful for the Windows Application log.
+        eventLog.TryWrite(item);
 
-        await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+        // Telegram receives actionable alerts plus the single OS-boot summary.
+        // Routine informational component states remain available to other sinks.
+        if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical ||
+            item.EventCode == "OsBootSummary")
+        {
+            await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+        }
     }
 }

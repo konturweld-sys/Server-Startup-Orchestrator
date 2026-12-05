@@ -50,6 +50,17 @@ public sealed class DiagnosticNotificationDispatcher : IAsyncDisposable
             : _channel.Writer.TryWrite(item);
     }
 
+    /// <summary>
+    /// Delivers a one-time event directly to the host sink so durable destinations
+    /// can commit it before the producer records the operation as complete.
+    /// Callers must provide a stable EventId for idempotent durable delivery.
+    /// </summary>
+    public ValueTask DeliverDurablyAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return _sink.DeliverAsync(item, cancellationToken);
+    }
+
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         while (true)

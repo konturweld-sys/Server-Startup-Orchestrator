@@ -96,6 +96,18 @@ internal static class WindowsOutboxSelfTests
         await pressureStore.AcknowledgeDeliveredAsync(criticalRecord.FileName, CancellationToken.None).ConfigureAwait(false);
         if (!await pressureStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false))
             throw new InvalidOperationException("Boot summary was not accepted after outbox capacity became available.");
+
+        using var protectedTemp = new TemporaryDirectory();
+        var protectedStore = new FileSystemOutboxStore(protectedTemp.Path, maximumFiles: 1);
+        await protectedStore.EnqueueAsync(bootSummary with { EventId = Guid.NewGuid() }, CancellationToken.None).ConfigureAwait(false);
+        var warningAccepted = await protectedStore.EnqueueAsync(
+            Event("warning-under-pressure", OrchestratorEventSeverity.Warning, "warning"),
+            CancellationToken.None).ConfigureAwait(false);
+        if (warningAccepted)
+            throw new InvalidOperationException("An actionable queue event unexpectedly evicted the pending OS boot summary.");
+        var retained = await protectedStore.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (retained?.Event.EventCode != "OsBootSummary")
+            throw new InvalidOperationException("Pending OS boot summary was evicted under outbox capacity pressure.");
     }
 
     private static async Task VerifyTelegramFilteringKeepsEventLogAsync()

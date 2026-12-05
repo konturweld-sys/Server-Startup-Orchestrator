@@ -17,6 +17,7 @@ public sealed class FileSystemOutboxStore
 
     private readonly string _directory;
     private readonly string _corruptedDirectory;
+    private readonly string _deliveredDirectory;
     private readonly int _maximumFiles;
     private readonly Action<string>? _corruptionReporter;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -29,13 +30,14 @@ public sealed class FileSystemOutboxStore
 
         _directory = Path.GetFullPath(directory);
         _corruptedDirectory = Path.Combine(_directory, "Corrupted");
+        _deliveredDirectory = Path.Combine(_directory, "DeliveredBootSummaries");
         _maximumFiles = maximumFiles;
         _corruptionReporter = corruptionReporter;
     }
 
     public string DirectoryPath => _directory;
 
-    public async ValueTask EnqueueAsync(OrchestratorEvent item, CancellationToken cancellationToken)
+    public async ValueTask<bool> EnqueueAsync(OrchestratorEvent item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         cancellationToken.ThrowIfCancellationRequested();
@@ -46,6 +48,10 @@ public sealed class FileSystemOutboxStore
         try
         {
             Directory.CreateDirectory(_directory);
+            if (await HasQueuedEventAsync(safeEvent.EventId, cancellationToken).ConfigureAwait(false) ||
+                safeEvent.EventCode == "OsBootSummary" && HasDeliveredBootSummary(safeEvent.EventId))
+                return true;
+
             var createdAtUtc = DateTimeOffset.UtcNow;
             long sequence = 0;
             var existingFiles = GetQueueFiles();
@@ -65,7 +71,7 @@ public sealed class FileSystemOutboxStore
                 System.Globalization.CultureInfo.InvariantCulture);
             var fileName = $"{timestamp}_{sequence:D10}_{safeEvent.EventId:N}.json";
             if (!await EnforceCapacityAsync(safeEvent.Severity, cancellationToken).ConfigureAwait(false))
-                return;
+                return false;
 
             var targetPath = Path.Combine(_directory, fileName);
             temporaryPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
@@ -82,6 +88,7 @@ public sealed class FileSystemOutboxStore
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, targetPath, overwrite: false);
             temporaryPath = null;
+            return true;
         }
         finally
         {
@@ -111,13 +118,22 @@ public sealed class FileSystemOutboxStore
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
-                        FileShare.Read, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
-                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    OutboxEnvelope? envelope;
+                    await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.Read, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                    {
+                        envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                            input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                    }
                     if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
                         envelope.Event.EventId == Guid.Empty)
                         throw new JsonException("Outbox record has an invalid envelope.");
+                    if (envelope.Event.EventCode == "OsBootSummary" &&
+                        HasDeliveredBootSummary(envelope.Event.EventId))
+                    {
+                        File.Delete(path);
+                        continue;
+                    }
                     return new OutboxRecord(Path.GetFileName(path), envelope.Event, envelope.EnqueuedAtUtc);
                 }
                 catch (JsonException)
@@ -147,7 +163,28 @@ public sealed class FileSystemOutboxStore
         {
             var path = Path.Combine(_directory, fileName);
             if (File.Exists(path))
-                File.Delete(path);
+            {
+                OutboxEnvelope? envelope;
+                await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                }
+                if (envelope?.Event?.EventCode == "OsBootSummary")
+                {
+                    // The receipt is authoritative once Telegram has acknowledged the
+                    // message. A stale queue-file cleanup failure must not trigger resend.
+                    WriteBootSummaryReceipt(envelope.Event.EventId);
+                    try { File.Delete(path); }
+                    catch (IOException) { /* ReadOldestAsync will skip this record by receipt. */ }
+                    catch (UnauthorizedAccessException) { /* Receipt still prevents duplicate delivery. */ }
+                }
+                else
+                {
+                    File.Delete(path);
+                }
+            }
         }
         finally
         {
@@ -160,6 +197,75 @@ public sealed class FileSystemOutboxStore
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { return Directory.Exists(_directory) ? GetQueueFiles().Length : 0; }
         finally { _gate.Release(); }
+    }
+
+    private async ValueTask<bool> HasQueuedEventAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(_directory))
+            return false;
+
+        foreach (var path in Directory.GetFiles(_directory, $"*_{eventId:N}.json", SearchOption.TopDirectoryOnly))
+        {
+            OutboxEnvelope? envelope;
+            try
+            {
+                await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
+                        input, JsonOptions, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (JsonException)
+            {
+                Quarantine(path);
+                continue;
+            }
+            catch (NotSupportedException)
+            {
+                Quarantine(path);
+                continue;
+            }
+
+            if (envelope is null || envelope.SchemaVersion != 1 || envelope.Event is null ||
+                envelope.Event.EventId != eventId)
+            {
+                Quarantine(path);
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool HasDeliveredBootSummary(Guid eventId) =>
+        File.Exists(Path.Combine(_deliveredDirectory, $"{eventId:N}.receipt"));
+
+    private void WriteBootSummaryReceipt(Guid eventId)
+    {
+        Directory.CreateDirectory(_deliveredDirectory);
+        var receiptPath = Path.Combine(_deliveredDirectory, $"{eventId:N}.receipt");
+        if (File.Exists(receiptPath))
+            return;
+
+        var temporaryPath = Path.Combine(_deliveredDirectory, $".{eventId:N}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 1, FileOptions.WriteThrough))
+            {
+                output.WriteByte(1);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporaryPath, receiptPath, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
     }
 
     private async ValueTask<bool> EnforceCapacityAsync(
@@ -178,7 +284,8 @@ public sealed class FileSystemOutboxStore
                         FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
                     var envelope = await JsonSerializer.DeserializeAsync<OutboxEnvelope>(
                         input, JsonOptions, cancellationToken).ConfigureAwait(false);
-                    if (envelope?.Event?.Severity != OrchestratorEventSeverity.Critical)
+                    if (envelope?.Event?.Severity != OrchestratorEventSeverity.Critical &&
+                        envelope?.Event?.EventCode != "OsBootSummary")
                     {
                         victim = path;
                         break;
@@ -198,7 +305,7 @@ public sealed class FileSystemOutboxStore
 
             if (victim is null)
             {
-                // Critical records are durable and take precedence over the soft cap.
+                // Critical alerts and the one-time OS boot summary are never evicted to satisfy the soft cap.
                 return incomingSeverity == OrchestratorEventSeverity.Critical;
             }
 

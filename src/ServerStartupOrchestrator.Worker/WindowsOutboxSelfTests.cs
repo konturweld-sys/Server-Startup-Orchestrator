@@ -13,6 +13,8 @@ internal static class WindowsOutboxSelfTests
     public static async Task RunAsync(IServiceProvider services, ILoggerFactory loggerFactory)
     {
         await VerifyDurableFifoAndRedactionAsync().ConfigureAwait(false);
+        await VerifyBootSummaryOutboxDeduplicationAsync().ConfigureAwait(false);
+        await VerifyTelegramFilteringKeepsEventLogAsync().ConfigureAwait(false);
         await VerifyCriticalCapacityPriorityAsync().ConfigureAwait(false);
         await VerifyCorruptRecordQuarantineAsync().ConfigureAwait(false);
         await VerifyTelegramAcknowledgementAsync().ConfigureAwait(false);
@@ -56,6 +58,102 @@ internal static class WindowsOutboxSelfTests
         var next = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
         if (next?.Event.EventId != second.EventId)
             throw new InvalidOperationException("Outbox did not advance to the next FIFO record after acknowledgement.");
+    }
+
+    private static async Task VerifyBootSummaryOutboxDeduplicationAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new FileSystemOutboxStore(temp.Path);
+        var bootSummary = new OrchestratorEvent(
+            Guid.Parse("7a21e7a9-07f2-4b11-a92e-4ef84d7c9b1a"),
+            DateTimeOffset.UtcNow, "os-startup", null, "OsBootSummary", "Healthy",
+            "Initial watchdog check completed.", OrchestratorEventSeverity.Information);
+
+        await store.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false);
+        await store.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false);
+        if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 1)
+            throw new InvalidOperationException("Repeated enqueue created duplicate OS boot summary records.");
+
+        using var corruptTemp = new TemporaryDirectory();
+        var corruptReports = new List<string>();
+        var corruptStore = new FileSystemOutboxStore(corruptTemp.Path, corruptionReporter: corruptReports.Add);
+        var corruptPath = Path.Combine(corruptTemp.Path,
+            $"20261205T000000000Z_0000000000_{bootSummary.EventId:N}.json");
+        await File.WriteAllTextAsync(corruptPath, "{ not-json").ConfigureAwait(false);
+        if (!await corruptStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false) ||
+            await corruptStore.CountAsync(CancellationToken.None).ConfigureAwait(false) != 1 ||
+            corruptReports.Count != 1)
+            throw new InvalidOperationException("A corrupt queued summary was mistaken for a durable valid record.");
+
+        var record = await store.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("OS boot summary was not persisted.");
+        await store.AcknowledgeDeliveredAsync(record.FileName, CancellationToken.None).ConfigureAwait(false);
+
+        // A restarted orchestrator may attempt the same BootId summary again after
+        // Telegram has acknowledged it. The durable receipt must suppress the retry.
+        await store.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false);
+        if (await store.CountAsync(CancellationToken.None).ConfigureAwait(false) != 0)
+            throw new InvalidOperationException("Delivered OS boot summary was re-enqueued after service restart.");
+
+        using var pressureTemp = new TemporaryDirectory();
+        var pressureStore = new FileSystemOutboxStore(pressureTemp.Path, maximumFiles: 1);
+        var critical = Event("critical-pressure", OrchestratorEventSeverity.Critical, "critical");
+        await pressureStore.EnqueueAsync(critical, CancellationToken.None).ConfigureAwait(false);
+        if (await pressureStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false))
+            throw new InvalidOperationException("Boot summary should report a retryable rejection when the outbox is full of Critical records.");
+
+        var criticalRecord = await pressureStore.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Critical pressure record disappeared.");
+        await pressureStore.AcknowledgeDeliveredAsync(criticalRecord.FileName, CancellationToken.None).ConfigureAwait(false);
+        if (!await pressureStore.EnqueueAsync(bootSummary, CancellationToken.None).ConfigureAwait(false))
+            throw new InvalidOperationException("Boot summary was not accepted after outbox capacity became available.");
+
+        using var protectedTemp = new TemporaryDirectory();
+        var protectedStore = new FileSystemOutboxStore(protectedTemp.Path, maximumFiles: 1);
+        await protectedStore.EnqueueAsync(bootSummary with { EventId = Guid.NewGuid() }, CancellationToken.None).ConfigureAwait(false);
+        var warningAccepted = await protectedStore.EnqueueAsync(
+            Event("warning-under-pressure", OrchestratorEventSeverity.Warning, "warning"),
+            CancellationToken.None).ConfigureAwait(false);
+        if (warningAccepted)
+            throw new InvalidOperationException("An actionable queue event unexpectedly evicted the pending OS boot summary.");
+        var retained = await protectedStore.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (retained?.Event.EventCode != "OsBootSummary")
+            throw new InvalidOperationException("Pending OS boot summary was evicted under outbox capacity pressure.");
+    }
+
+    private static async Task VerifyTelegramFilteringKeepsEventLogAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var outbox = new FileSystemOutboxStore(temp.Path);
+        var eventLogEvents = new List<OrchestratorEvent>();
+        var eventLog = new WindowsEventLogSink(NullLogger<WindowsEventLogSink>.Instance, enabled: false);
+        var sink = new DurableDiagnosticEventSink(outbox, eventLog, eventLogEvents.Add);
+        var routine = Event("routine-healthy", OrchestratorEventSeverity.Information, "healthy");
+        var warning = Event("warning", OrchestratorEventSeverity.Warning, "requires attention");
+        var summary = Event("boot-summary", OrchestratorEventSeverity.Information, "boot healthy") with
+        {
+            EventCode = "OsBootSummary"
+        };
+
+        await sink.DeliverAsync(routine, CancellationToken.None).ConfigureAwait(false);
+        await sink.DeliverAsync(warning, CancellationToken.None).ConfigureAwait(false);
+        await sink.DeliverAsync(summary, CancellationToken.None).ConfigureAwait(false);
+
+        if (eventLogEvents.Count != 3 ||
+            !eventLogEvents.Any(item => item.EventId == routine.EventId) ||
+            !eventLogEvents.Any(item => item.EventId == warning.EventId))
+            throw new InvalidOperationException("Telegram filtering prevented events from reaching the independent Event Log sink.");
+
+        if (await outbox.CountAsync(CancellationToken.None).ConfigureAwait(false) != 2)
+            throw new InvalidOperationException("Telegram outbox must contain actionable alerts and the OS boot summary only.");
+
+        var first = await outbox.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (first?.Event.EventId != warning.EventId)
+            throw new InvalidOperationException("Actionable warning was not retained in the Telegram outbox.");
+        await outbox.AcknowledgeDeliveredAsync(first.FileName, CancellationToken.None).ConfigureAwait(false);
+        var second = await outbox.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (second?.Event.EventId != summary.EventId)
+            throw new InvalidOperationException("The one-time OS boot summary was not retained in the Telegram outbox.");
     }
 
     private static async Task VerifyCriticalCapacityPriorityAsync()

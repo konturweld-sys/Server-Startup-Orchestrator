@@ -5,14 +5,27 @@ namespace ServerStartupOrchestrator.Worker.Notifications;
 /// <summary>Performs local Event Log reporting before committing the durable Telegram outbox record.</summary>
 public sealed class DurableDiagnosticEventSink(
     FileSystemOutboxStore outbox,
-    WindowsEventLogSink eventLog) : IOrchestratorEventSink
+    WindowsEventLogSink eventLog,
+    Action<OrchestratorEvent>? eventLogWriter = null) : IOrchestratorEventSink
 {
     public async ValueTask DeliverAsync(OrchestratorEvent item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical)
+        // Event Log remains independent of Telegram filtering. Its adapter decides
+        // which severities are meaningful for the Windows Application log.
+        if (eventLogWriter is null)
             eventLog.TryWrite(item);
+        else
+            eventLogWriter(item);
 
-        await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+        // Telegram receives actionable alerts plus the single OS-boot summary.
+        // Any informational event reaching this adapter stays out of Telegram unless it is the boot summary.
+        if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical ||
+            item.EventCode == "OsBootSummary")
+        {
+            var accepted = await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+            if (!accepted)
+                throw new OutboxCapacityException("Telegram outbox is at capacity and contains only Critical records.");
+        }
     }
 }

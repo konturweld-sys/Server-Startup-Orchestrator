@@ -10,8 +10,10 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 - Core assertion runner: **140/140 passed** locally on Windows with .NET SDK `10.0.100`.
 - GitHub Actions: **140/140 Core assertions passed** on `ubuntu-latest` and `windows-latest`; the Windows job also builds the Worker and passes `--smoke-test`. CI installs the .NET 10 SDK through `10.0.x`.
 - PR #3 added LF/CRLF normalization coverage and runs the complete Core assertion runner on Windows CI. The merged main commit is `dd5d9de638ae331a5081f843ac0bf6dbb3a70bb5`.
+- PR #4 was merged into `main` as `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`; it pins the SDK baseline in `global.json` to `10.0.100` with `latestFeature` roll-forward and synchronizes implementation/roadmap status.
+- PR #5 prepares the target-specific 15-component ObserveOnly template and build/deployment procedure. Its CI and merge status are tracked by the pull request; it is not a production deployment.
 
-**Stage 6 status:** Phase 6.1 read-only inventory of `WIN-VAJ2LG8GNKM` is complete. Phase 6.2 (ObserveOnly deployment) is pending final configuration preparation and separate explicit authorization. No production service-control action has been enabled or performed.
+**Stage 6 status:** Phase 6.1 read-only inventory of `WIN-VAJ2LG8GNKM` is complete. Phase 6.2 ObserveOnly package validation and deployment are separate gates. No production service-control action has been enabled or performed.
 
 The project repository is the authoritative place for source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -54,11 +56,35 @@ The project repository is the authoritative place for source code, specification
 - Gitea: HTTP on port 3000; database type `mssql`, endpoint `127.0.0.1:1433`
 - RabbitMQ: 4.3.2
 
+## Stage 6 target component map
+
+The Phase 6.2 template records the approved observation set of 15 components. All are configured with `ActionPolicy=ObserveOnly`; global gates remain `DryRun=true` and `ActionsEnabled=false`.
+
+| Component ID | Windows service / process |
+|---|---|
+| `sql-default` | `MSSQLSERVER` |
+| `sql-express` | `MSSQL$SQLEXPRESS` |
+| `sql-agent` | `SQLSERVERAGENT` |
+| `rabbitmq` | `RabbitMQ` |
+| `sw-flexnet` | `SolidWorks Flexnet Server` |
+| `sw-electrical` | `ewserver` |
+| `onec-agent` | `1C_PDM_8.3.12_Server_Agent` |
+| `onec-ras` | `1C_RAS_8.3.12.1529` |
+| `onec-cluster-manager` | `rmngr` process |
+| `onec-worker` | `rphost` process |
+| `pdm-archive` | `ArchiveServerService` |
+| `pdm-database` | `ConisioDbServer` |
+| `manage-data` | `DataServicesService` |
+| `manage-email` | `EmailServerService` |
+| `gitea` | `gitea` |
+
+`SQLAgent$SQLEXPRESS` remains disabled and is excluded from the monitored component set.
+
 ## Stage 6 rollout gates
 
-1. **Phase 6.1 — inventory:** complete; read-only checks only.
-2. **Phase 6.2 — ObserveOnly preparation and deployment:** configuration, service identity, DPAPI material, ACLs, backup and rollback procedure must be reviewed; deployment requires separate authorization.
-3. **Phase 6.3 — observation:** 3–5 days of ObserveOnly operation, compare reports with manual checks, validate notifications, logs, redaction, and failure handling.
+1. **Phase 6.1 — inventory:** complete; read-only checks only. Inventory confirmed both SQL Server instances and LocalSystem SQL connectivity, .NET performance counters, RabbitMQ AMQP port 5672, the 1C agent/cluster/RAS/worker process topology, SOLIDWORKS Electrical `tew_*` databases on `.\SQLEXPRESS`, and Gitea's MSSQL connection.
+2. **Phase 6.2 — package validation and ObserveOnly deployment:** validate the self-contained `win-x64` artifact and target configuration locally. Production installation requires separate explicit authorization.
+3. **Phase 6.3 — observation:** 3–5 days of ObserveOnly operation after authorized installation; compare reports with manual checks and validate notifications, logs, redaction, and failure handling.
 4. **Phase 6.4 — controlled enablement:** review ObserveOnly evidence and obtain separate approval before enabling any per-component recovery action. `rphost.exe` remains ObserveOnly.
 
 ## Repository map
@@ -72,7 +98,8 @@ The project repository is the authoritative place for source code, specification
 - `docs/PROBE-CONTRACTS.md` — readiness result, timeout, cancellation, freshness, and aggregation contract
 - `docs/LOAD-AWARE-STARTUP.md` — load sampling, stable-window gate, and dependency-aware scheduling
 - `docs/BUILD-AND-DEPLOYMENT.md` — development workstation and production deployment separation
-- `config/ServerStartupOrchestrator.example.ini` — safe sample configuration; all actions disabled
+- `config/ServerStartupOrchestrator.example.ini` — safe generic sample configuration
+- `config/ServerStartupOrchestrator.win-vaj2lg8gnkm.template.ini` — target-specific 15-component ObserveOnly template
 
 ## Safety boundary
 

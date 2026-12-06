@@ -1,3 +1,4 @@
+using ServerStartupOrchestrator.Core.Commands;
 using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Persistence;
@@ -11,7 +12,8 @@ public sealed record SchedulingCycleContext(
     RecoveryStateSnapshot RecoveryState,
     DateTimeOffset NowUtc,
     int DefaultServiceStartTimeoutSeconds = 120,
-    IReadOnlySet<string>? MaintenanceComponentIds = null);
+    IReadOnlySet<string>? MaintenanceComponentIds = null,
+    MaintenanceManager? MaintenanceManager = null);
 
 public enum ScheduledComponentStatus
 {

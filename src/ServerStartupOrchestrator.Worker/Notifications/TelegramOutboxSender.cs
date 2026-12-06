@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServerStartupOrchestrator.Core.Notifications;
@@ -128,7 +129,9 @@ public sealed class TelegramOutboxSender(
     {
         var severity = item.Severity.ToString().ToUpperInvariant();
         var reason = DiagnosticSecretRedactor.Redact(item.Reason);
-        var message = $"[{severity}] {item.EventCode}\nComponent: {item.ComponentId}\nState: {item.State}\nUTC: {item.OccurredAtUtc:O}\n{reason}";
+        var localTime = item.OccurredAtUtc.ToLocalTime()
+            .ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
+        var message = $"[{severity}] {item.EventCode}\nComponent: {item.ComponentId}\nState: {item.State}\nUTC: {item.OccurredAtUtc:O}\nLOCAL: {localTime}\n{reason}";
         return message.Length <= 4000 ? message : message[..3997] + "...";
     }
 

@@ -178,7 +178,7 @@ public sealed class JsonFileMaintenanceStateStore : IMaintenanceStateStore
         foreach (var character in id)
         {
             var separator = character == '-';
-            if (!separator && character is not (>= 'a' and <= 'z') and not (>= '0' and <= '9'))
+            if (!separator && !((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')))
                 return false;
             if (separator && previousSeparator) return false;
             previousSeparator = separator;
@@ -264,7 +264,7 @@ public sealed class MaintenanceManager
         {
             var now = _timeProvider.GetUtcNow().ToUniversalTime();
             if (now < current.SavedAtUtc) now = current.SavedAtUtc;
-            var entries = new Dictionary<string, MaintenanceEntry>(current.Entries, StringComparer.OrdinalIgnoreCase);
+            var entries = current.Entries.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
             foreach (var id in ids)
                 entries[id] = new MaintenanceEntry(id, now, now.AddMinutes(minutes));
             return new MaintenanceStateSnapshot(

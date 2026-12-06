@@ -139,7 +139,9 @@ public sealed class BotCommandRouter : IBotCommandHandler
             "<b>Статус оркестратора</b>",
             $"Такт: {snapshot.TickNumber}",
             $"Обновлён UTC: {Encode(snapshot.UpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture))}",
+            $"Обновлён LOCAL: {Encode(FormatLocal(snapshot.UpdatedAtUtc))}",
             $"Запущен UTC: {Encode(snapshot.StartedAtUtc.ToString("O", CultureInfo.InvariantCulture))}",
+            $"Запущен LOCAL: {Encode(FormatLocal(snapshot.StartedAtUtc))}",
             $"Нагрузка: {Encode(load)}",
             $"SCM gate: {gate}; перезапуск ОС: {Encode(snapshot.GateState.RestartKind.ToString())}",
             $"Причина gate: {Encode(snapshot.GateState.SummaryReason)}",
@@ -333,6 +335,10 @@ public sealed class BotCommandRouter : IBotCommandHandler
 
     private static BotCommandResponse FromOperation(RebootMarkerOperationResult result) =>
         result.Succeeded ? Reply(Encode(result.Message)) : Error(Encode(result.Message));
+
+    private string FormatLocal(DateTimeOffset utc) =>
+        TimeZoneInfo.ConvertTime(utc, _timeProvider.LocalTimeZone)
+            .ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
 
     private static string Encode(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
     private static BotCommandResponse Ignore() => new(false, string.Empty);

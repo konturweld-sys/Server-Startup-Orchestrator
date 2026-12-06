@@ -48,10 +48,16 @@ public static class BotCommandRouterTests
     {
         var store = new MemoryStore(CreateState(withBaseline: true));
         var provider = new FixedStatusProvider(CreateStatusSnapshot("<diagnostic>"));
-        var router = CreateRouter(store, provider);
+        var localTimeZone = TimeZoneInfo.CreateCustomTimeZone(
+            "Test UTC+03", TimeSpan.FromHours(3), "Test UTC+03", "Test UTC+03");
+        var router = CreateRouter(store, provider, localTimeZone: localTimeZone);
         var response = router.HandleAsync(Command(100, "/status")).AsTask().GetAwaiter().GetResult();
 
         Equal(true, response.ShouldReply);
+        Contains("Обновлён UTC: 2026-12-04T12:00:00.0000000+00:00", response.ReplyText);
+        Contains("Обновлён LOCAL: 2026-12-04 15:00:00 +03:00", response.ReplyText);
+        Contains("Запущен UTC: 2026-12-04T11:58:00.0000000+00:00", response.ReplyText);
+        Contains("Запущен LOCAL: 2026-12-04 14:58:00 +03:00", response.ReplyText);
         Contains("CPU 12.5%", response.ReplyText);
         Contains("SCM gate: OPEN", response.ReplyText);
         Contains("gitea", response.ReplyText);
@@ -295,14 +301,15 @@ public static class BotCommandRouterTests
     private static BotCommandRouter CreateRouter(
         MemoryStore store,
         IRuntimeStatusProvider? provider = null,
-        MaintenanceManager? maintenanceManager = null) =>
+        MaintenanceManager? maintenanceManager = null,
+        TimeZoneInfo? localTimeZone = null) =>
         new(
             new BotCommandOptions(100, new HashSet<long>(), 3, 60, 120, true, false),
             provider ?? new FixedStatusProvider(CreateStatusSnapshot("diagnostic")),
             new RebootMarkerCoordinator(store, 120, new FixedTimeProvider(Now)),
             store,
             Now.AddMinutes(-1),
-            new FixedTimeProvider(Now),
+            new FixedTimeProvider(Now, localTimeZone),
             maintenanceManager);
 
     private static IncomingBotCommand Command(long chatId, string text, DateTimeOffset? sentAt = null) =>
@@ -377,9 +384,12 @@ public static class BotCommandRouterTests
         public RuntimeStatusSnapshot? GetCurrentSnapshot() => snapshot;
     }
 
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    private sealed class FixedTimeProvider(
+        DateTimeOffset now,
+        TimeZoneInfo? localTimeZone = null) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+        public override TimeZoneInfo LocalTimeZone => localTimeZone ?? TimeZoneInfo.Utc;
     }
 
 

@@ -85,8 +85,8 @@ if (-not (Test-Path -LiteralPath $ConfigurationPath -PathType Leaf)) {
 }
 
 $service = Get-Service -Name 'ServerStartupOrchestrator' -ErrorAction SilentlyContinue
-if ($null -ne $service -and $service.Status -eq 'Running') {
-    throw 'Stop ServerStartupOrchestrator before changing Telegram credentials. This script does not stop or restart services.'
+if ($null -ne $service -and $service.Status -ne 'Stopped') {
+    throw 'ServerStartupOrchestrator must be fully stopped before changing Telegram credentials. This script does not stop or restart services.'
 }
 
 $ConfigurationPath = [System.IO.Path]::GetFullPath($ConfigurationPath)
@@ -125,6 +125,7 @@ foreach ($item in $allowedRaw.Split(',')) {
 
 $secureToken = Read-Host 'Telegram bot token (input is hidden)' -AsSecureString
 if ($secureToken.Length -lt 30) {
+    $secureToken.Dispose()
     throw 'The supplied Telegram bot token is unexpectedly short.'
 }
 
@@ -136,7 +137,7 @@ $tempPath = $null
 try {
     Add-Type -AssemblyName System.Security
     $tokenPointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
-    $tokenChars = New-Object char[] $secureToken.Length
+    $tokenChars = [char[]]::new($secureToken.Length)
     [System.Runtime.InteropServices.Marshal]::Copy($tokenPointer, $tokenChars, 0, $tokenChars.Length)
 
     $colonIndex = [Array]::IndexOf($tokenChars, [char]':')

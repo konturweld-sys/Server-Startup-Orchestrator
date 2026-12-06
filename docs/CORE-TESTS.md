@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable assertion runner targeting .NET 10. It contains **140 assertions**. All 140 passed locally on Windows with SDK `10.0.100` and in GitHub Actions on both `ubuntu-latest` and `windows-latest`, where the workflow installs the .NET 10 SDK through `10.0.x`. The Windows job also builds the Worker and runs its `--smoke-test`.
+The Core test project is a dependency-free executable assertion runner targeting .NET 10. It contains **145 assertions**. All 140 passed locally on Windows with SDK `10.0.100` and in GitHub Actions on both `ubuntu-latest` and `windows-latest`, where the workflow installs the .NET 10 SDK through `10.0.x`. The Windows job also builds the Worker and runs its `--smoke-test`.
 
 PR #3 added explicit Windows line-ending regression coverage and enabled the complete Core assertion runner in Windows CI. The regression verifies that the valid INI fixture parses equivalently with LF and CRLF line endings.
 
@@ -26,7 +26,8 @@ Coverage includes:
 - boot reconciliation, atomic marker consumption, storage failures, pending-intent gating, v1-to-v2 migration, and generation-conflict abort;
 - startup pipeline integration, persistence/gating, unresolved prerequisite propagation, and read-only observation;
 - DAG launch scheduling, maintenance pauses, ObserveOnly behavior, and safe deferral under Unknown/high load;
-- watchdog runtime cadence, reconciliation, storage-corruption gates, notification deduplication/cooldown, bounded-channel overflow, graceful cancellation, and independent component continuity.
+- watchdog runtime cadence, reconciliation, storage-corruption gates, one-time boot summaries with explicit failing-component details, Healthy notification silence, one-time Recovered transitions, notification deduplication/cooldown, bounded-channel overflow, graceful cancellation, and independent component continuity;
+- Telegram `/status` rendering of the complete 15-component runtime snapshot without invoking probes.
 
 This runner is intentionally separate from production code. It does not access Windows services, counters, SQL, HTTP, network ports, Telegram, or the production server.
 

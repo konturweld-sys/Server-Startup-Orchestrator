@@ -126,12 +126,16 @@ var tests = new (string Name, Action Run)[]
     ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run),
     ("Selected maintenance pauses only selected components", DagLaunchSchedulerTests.All[7].Run),
     ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", OrchestratorRuntimeLoopTests.All[0].Run),
-    ("Runtime retries unresolved startup component and unblocks its dependent", OrchestratorRuntimeLoopTests.All[1].Run),
-    ("Storage corruption during watchdog closes SCM gate and emits Critical event", OrchestratorRuntimeLoopTests.All[2].Run),
-    ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[3].Run),
-    ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[4].Run),
-    ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[5].Run),
-    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[6].Run),
+    ("OS boot summary retries after an orchestrator-only restart until durable delivery succeeds", OrchestratorRuntimeLoopTests.All[1].Run),
+    ("OS boot summary lists every component requiring attention", OrchestratorRuntimeLoopTests.All[2].Run),
+    ("Recovered is emitted once when an incident closes after Healthy confirmation", OrchestratorRuntimeLoopTests.All[3].Run),
+    ("Runtime retries unresolved startup component and unblocks its dependent", OrchestratorRuntimeLoopTests.All[4].Run),
+    ("Storage corruption during watchdog closes SCM gate and emits Critical event", OrchestratorRuntimeLoopTests.All[5].Run),
+    ("Notification deduplicator suppresses repeats until cooldown or state change", OrchestratorRuntimeLoopTests.All[6].Run),
+    ("Critical notifications survive ordinary queue overflow", OrchestratorRuntimeLoopTests.All[7].Run),
+    ("Slow notification sink never blocks the watchdog producer", OrchestratorRuntimeLoopTests.All[8].Run),
+    ("Graceful cancellation preserves confirmed Prepared state without partial snapshot", OrchestratorRuntimeLoopTests.All[9].Run),
+    ("Runtime reconciles issued-but-stopped action on next tick without blind retry", OrchestratorRuntimeLoopTests.All[10].Run),
     ("Unauthorized chat is silently ignored", BotCommandRouterTests.All[0].Run),
     ("Status reads the published snapshot without probing", BotCommandRouterTests.All[1].Run),
     ("Plan reboot commits marker with next generation", BotCommandRouterTests.All[2].Run),
@@ -145,7 +149,8 @@ var tests = new (string Name, Action Run)[]
     ("Generation conflict is retried against a fresh read", BotCommandRouterTests.All[10].Run),
     ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run),
     ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run),
-    ("Cancel reboot clears active marker with next generation", BotCommandRouterTests.All[13].Run)
+    ("Cancel reboot clears active marker with next generation", BotCommandRouterTests.All[13].Run),
+    ("Status returns all 15 configured components", BotCommandRouterTests.All[14].Run)
 };
 
 var failures = new List<string>();

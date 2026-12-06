@@ -26,7 +26,8 @@ public static class BotCommandRouterTests
         ("Generation conflict is retried against a fresh read", GenerationConflictIsRetried),
         ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat),
         ("Plan reboot rejects indeterminate boot reconciliation", PlanRebootRejectsIndeterminateBoot),
-        ("Cancel reboot clears active marker with next generation", CancelActiveMarkerCommits)
+        ("Cancel reboot clears active marker with next generation", CancelActiveMarkerCommits),
+        ("Status returns all 15 configured components", StatusIncludesAll15Components)
     ];
 
     private static void UnauthorizedChatIsIgnored()
@@ -50,6 +51,30 @@ public static class BotCommandRouterTests
         Contains("CPU 12.5%", response.ReplyText);
         Contains("SCM gate: OPEN", response.ReplyText);
         Contains("gitea", response.ReplyText);
+    }
+
+    private static void StatusIncludesAll15Components()
+    {
+        var components = Enumerable.Range(1, 15)
+            .Select(index => new ComponentRuntimeStatusItem(
+                $"component-{index:00}",
+                ManagementPolicy.ObserveOnly,
+                ServiceStatus.Running,
+                ReadinessStatus.Ready,
+                ScheduledComponentStatus.Healthy,
+                null,
+                0,
+                3,
+                "healthy"))
+            .ToArray();
+        var store = new MemoryStore(CreateState(withBaseline: true));
+        var router = CreateRouter(store, new FixedStatusProvider(CreateStatusSnapshot("diagnostic", components)));
+        var response = router.HandleAsync(Command(100, "/status")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        foreach (var component in components)
+            Contains(component.Id, response.ReplyText);
+        Equal(15, components.Length);
     }
 
     private static void PlanRebootCommitsMarker()
@@ -244,7 +269,9 @@ public static class BotCommandRouterTests
                 : null);
     }
 
-    private static RuntimeStatusSnapshot CreateStatusSnapshot(string diagnostic) =>
+    private static RuntimeStatusSnapshot CreateStatusSnapshot(
+        string diagnostic,
+        IReadOnlyList<ComponentRuntimeStatusItem>? components = null) =>
         new(
             7,
             Now,
@@ -255,6 +282,7 @@ public static class BotCommandRouterTests
             false,
             new BootBaselineState("boot-1", Now.AddHours(-1), Now.AddMinutes(-5), 1),
             null,
+            components ??
             [
                 new ComponentRuntimeStatusItem(
                     "gitea",

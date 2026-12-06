@@ -19,6 +19,8 @@ internal static class OrchestratorRuntimeLoopTests
     [
         ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", StartupThenPeriodicWatchdog),
         ("OS boot summary retries after an orchestrator-only restart until durable delivery succeeds", StartupSummaryRetriesAfterOrchestratorRestart),
+        ("OS boot summary lists every component requiring attention", StartupSummaryReportsProblemComponents),
+        ("Recovered is emitted once when an incident closes after Healthy confirmation", RecoveryClosureEmitsRecoveredOnce),
         ("Runtime retries unresolved startup component and unblocks its dependent", UnresolvedComponentRecovers),
         ("Storage corruption during watchdog closes SCM gate and emits Critical event", StorageCorruptionClosesGate),
         ("Notification deduplicator suppresses repeats until cooldown or state change", NotificationDeduplicates),
@@ -107,6 +109,73 @@ internal static class OrchestratorRuntimeLoopTests
         Equal(sink.Attempts[0], sink.Attempts[1]);
         Equal(1, sink.Delivered.Count);
         Equal("OsBootSummary", sink.Delivered[0].EventCode);
+    }
+
+    private static void StartupSummaryReportsProblemComponents()
+    {
+        var clock = new FakeClock(InitialNow, cancelAfterDelayCount: 1);
+        var store = new MemoryStore();
+        var observer = new DelegateObserver((id, _) =>
+            Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.NotReady, clock.UtcNow)));
+        var sink = new RecordingSink();
+        var dispatcher = Dispatcher(sink);
+        var consumer = dispatcher.RunAsync(CancellationToken.None);
+        var components = new[]
+        {
+            Component("alpha", ManagementPolicy.ObserveOnly),
+            Component("beta", ManagementPolicy.ObserveOnly)
+        };
+        var runtime = Runtime(Config(components), store, observer,
+            new FakeBoot(Boot(clock.UtcNow)), new FakeLoad(clock), new FakeCommands(), dispatcher, clock);
+
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        try { runtime.RunAsync(stop.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        consumer.GetAwaiter().GetResult();
+
+        var summary = sink.Items.Single(item => item.EventCode == "OsBootSummary");
+        Equal(OrchestratorEventSeverity.Warning, summary.Severity);
+        Equal("AttentionRequired", summary.State);
+        Contains("alpha", summary.Reason);
+        Contains("beta", summary.Reason);
+        Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
+    }
+
+    private static void RecoveryClosureEmitsRecoveredOnce()
+    {
+        var clock = new FakeClock(InitialNow, cancelAfterDelayCount: 2);
+        var incident = RecoveryIncidentState.StartNewIncident(InitialNow.AddMinutes(-2));
+        var baseline = new BootBaselineState("boot-A", BootTime, InitialNow.AddMinutes(-5), 1);
+        var initial = new RecoveryStateSnapshot(2, 1, InitialNow.AddMinutes(-1),
+            new Dictionary<string, RecoveryIncidentState> { ["service"] = incident },
+            new Dictionary<string, RecoveryActionIntent>(), baseline);
+        var store = new MemoryStore(initial);
+        var observer = new DelegateObserver((id, call) =>
+            Task.FromResult(call == 1
+                ? Fact(id, ServiceStatus.Running, ReadinessStatus.NotReady, clock.UtcNow)
+                : Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow)));
+        var sink = new RecordingSink();
+        var dispatcher = Dispatcher(sink);
+        var consumer = dispatcher.RunAsync(CancellationToken.None);
+        var runtime = Runtime(Config([Component("service", ManagementPolicy.ObserveOnly)]),
+            store, observer, new FakeBoot(Boot(clock.UtcNow)), new FakeLoad(clock),
+            new FakeCommands(), dispatcher, clock);
+
+        using var stop = new CancellationTokenSource();
+        clock.Attach(stop);
+        try { runtime.RunAsync(stop.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        consumer.GetAwaiter().GetResult();
+
+        Equal(false, store.Snapshot!.Incidents["service"].IsOpen);
+        Equal(1, sink.Items.Count(item => item.EventCode == "Recovered"));
+        var recovered = sink.Items.Single(item => item.EventCode == "Recovered");
+        Equal(incident.IncidentId, recovered.IncidentId);
+        Equal("Healthy", recovered.State);
+        Equal(OrchestratorEventSeverity.Information, recovered.Severity);
     }
 
     private static void UnresolvedComponentRecovers()

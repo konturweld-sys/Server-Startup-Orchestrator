@@ -21,7 +21,7 @@ public sealed class DurableDiagnosticEventSink(
         // Telegram receives actionable alerts plus the single OS-boot summary.
         // Any informational event reaching this adapter stays out of Telegram unless it is the boot summary.
         if (item.Severity is OrchestratorEventSeverity.Warning or OrchestratorEventSeverity.Critical ||
-            item.EventCode == "OsBootSummary")
+            item.EventCode is "OsBootSummary" or "Recovered")
         {
             var accepted = await outbox.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
             if (!accepted)

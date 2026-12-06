@@ -95,7 +95,9 @@ $lines = [System.Collections.Generic.List[string]]::new()
 [System.IO.File]::ReadAllLines($ConfigurationPath, [System.Text.Encoding]::UTF8) | ForEach-Object { $lines.Add($_) }
 
 $existingCiphertext = Get-IniValue -Lines $lines.ToArray() -Section 'Telegram' -Key 'EncryptedBotToken'
-if (-not [string]::IsNullOrWhiteSpace($existingCiphertext) -and -not $Force) {
+$hasRealCiphertext = -not [string]::IsNullOrWhiteSpace($existingCiphertext) -and
+    -not $existingCiphertext.Equals('REPLACE_WITH_BASE64_DPAPI_CIPHERTEXT', [StringComparison]::OrdinalIgnoreCase)
+if ($hasRealCiphertext -and -not $Force) {
     throw 'EncryptedBotToken is already configured. Re-run with -Force only when intentionally rotating the bot token.'
 }
 

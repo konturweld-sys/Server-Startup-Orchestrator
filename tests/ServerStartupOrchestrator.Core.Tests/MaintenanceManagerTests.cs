@@ -127,19 +127,19 @@ public static class MaintenanceManagerTests
     {
         var manager = CreateManager(new MemoryStore());
         manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var actionTask = manager.ExecuteIfNotActiveAsync("rabbitmq", async _ =>
         {
-            entered.SetResult();
+            entered.SetResult(true);
             await release.Task.ConfigureAwait(false);
         }, CancellationToken.None).AsTask();
         entered.Task.GetAwaiter().GetResult();
 
         var enableTask = manager.EnableAsync(["rabbitmq"], 60, CancellationToken.None).AsTask();
         Equal(false, enableTask.IsCompleted);
-        release.SetResult();
+        release.SetResult(true);
 
         Equal(true, actionTask.GetAwaiter().GetResult());
         Equal(true, enableTask.GetAwaiter().GetResult().Succeeded);

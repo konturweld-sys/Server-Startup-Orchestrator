@@ -134,18 +134,23 @@ internal static class WindowsOutboxSelfTests
         {
             EventCode = "OsBootSummary"
         };
+        var recovered = Event("recovered", OrchestratorEventSeverity.Information, "service recovered") with
+        {
+            EventCode = "Recovered"
+        };
 
         await sink.DeliverAsync(routine, CancellationToken.None).ConfigureAwait(false);
         await sink.DeliverAsync(warning, CancellationToken.None).ConfigureAwait(false);
         await sink.DeliverAsync(summary, CancellationToken.None).ConfigureAwait(false);
+        await sink.DeliverAsync(recovered, CancellationToken.None).ConfigureAwait(false);
 
-        if (eventLogEvents.Count != 3 ||
+        if (eventLogEvents.Count != 4 ||
             !eventLogEvents.Any(item => item.EventId == routine.EventId) ||
             !eventLogEvents.Any(item => item.EventId == warning.EventId))
             throw new InvalidOperationException("Telegram filtering prevented events from reaching the independent Event Log sink.");
 
-        if (await outbox.CountAsync(CancellationToken.None).ConfigureAwait(false) != 2)
-            throw new InvalidOperationException("Telegram outbox must contain actionable alerts and the OS boot summary only.");
+        if (await outbox.CountAsync(CancellationToken.None).ConfigureAwait(false) != 3)
+            throw new InvalidOperationException("Telegram outbox must contain actionable alerts, the OS boot summary, and Recovered only.");
 
         var first = await outbox.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
         if (first?.Event.EventId != warning.EventId)
@@ -154,6 +159,10 @@ internal static class WindowsOutboxSelfTests
         var second = await outbox.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
         if (second?.Event.EventId != summary.EventId)
             throw new InvalidOperationException("The one-time OS boot summary was not retained in the Telegram outbox.");
+        await outbox.AcknowledgeDeliveredAsync(second.FileName, CancellationToken.None).ConfigureAwait(false);
+        var third = await outbox.ReadOldestAsync(CancellationToken.None).ConfigureAwait(false);
+        if (third?.Event.EventId != recovered.EventId)
+            throw new InvalidOperationException("The one-time Recovered transition was not retained in the Telegram outbox.");
     }
 
     private static async Task VerifyCriticalCapacityPriorityAsync()

@@ -27,7 +27,11 @@ public static class BotCommandRouterTests
         ("Per-chat command rate limit ignores rapid repeats", RateLimitIgnoresRapidRepeat),
         ("Plan reboot rejects indeterminate boot reconciliation", PlanRebootRejectsIndeterminateBoot),
         ("Cancel reboot clears active marker with next generation", CancelActiveMarkerCommits),
-        ("Status returns all 15 configured components", StatusIncludesAll15Components)
+        ("Status returns all 15 configured components", StatusIncludesAll15Components),
+        ("Maintenance command lists all components and current state", MaintenanceListShowsState),
+        ("Maintenance command enables one component for a duration", MaintenanceEnablesSelectedComponent),
+        ("Maintenance command enables all components", MaintenanceEnablesAllComponents),
+        ("Maintenance command disables only selected component", MaintenanceDisablesSelectedComponent)
     ];
 
     private static void UnauthorizedChatIsIgnored()
@@ -230,16 +234,76 @@ public static class BotCommandRouterTests
         Equal(0, store.SaveCount);
     }
 
+
+    private static void MaintenanceListShowsState()
+    {
+        var manager = CreateMaintenanceManager();
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        manager.EnableAsync(["rabbitmq"], 60, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var router = CreateRouter(new MemoryStore(CreateState(withBaseline: true)), maintenanceManager: manager);
+
+        var response = router.HandleAsync(Command(100, "/maintenance list")).AsTask().GetAwaiter().GetResult();
+
+        Equal(true, response.ShouldReply);
+        Contains("rabbitmq", response.ReplyText);
+        Contains("включён до", response.ReplyText);
+        Contains("gitea", response.ReplyText);
+        Contains("выключен", response.ReplyText);
+    }
+
+    private static void MaintenanceEnablesSelectedComponent()
+    {
+        var manager = CreateMaintenanceManager();
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var router = CreateRouter(new MemoryStore(CreateState(withBaseline: true)), maintenanceManager: manager);
+
+        var response = router.HandleAsync(Command(100, "/maintenance on rabbitmq 60")).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, response.IsError);
+        Equal("rabbitmq", manager.GetActiveEntries().Single().ComponentId);
+        Equal(Now.AddHours(1), manager.GetActiveEntries().Single().ExpiresAtUtc);
+    }
+
+    private static void MaintenanceEnablesAllComponents()
+    {
+        var manager = CreateMaintenanceManager();
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var router = CreateRouter(new MemoryStore(CreateState(withBaseline: true)), maintenanceManager: manager);
+
+        var response = router.HandleAsync(Command(100, "/maintenance on all 60")).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, response.IsError);
+        Equal(2, manager.GetActiveEntries().Count);
+    }
+
+    private static void MaintenanceDisablesSelectedComponent()
+    {
+        var manager = CreateMaintenanceManager();
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        manager.EnableAsync(["rabbitmq", "gitea"], 60, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var router = CreateRouter(new MemoryStore(CreateState(withBaseline: true)), maintenanceManager: manager);
+
+        var response = router.HandleAsync(Command(100, "/maintenance off rabbitmq")).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, response.IsError);
+        Equal("gitea", manager.GetActiveEntries().Single().ComponentId);
+    }
+
+    private static MaintenanceManager CreateMaintenanceManager() =>
+        new(new MemoryMaintenanceStore(), ["rabbitmq", "gitea"], timeProvider: new FixedTimeProvider(Now));
+
     private static BotCommandRouter CreateRouter(
         MemoryStore store,
-        IRuntimeStatusProvider? provider = null) =>
+        IRuntimeStatusProvider? provider = null,
+        MaintenanceManager? maintenanceManager = null) =>
         new(
             new BotCommandOptions(100, new HashSet<long>(), 3, 60, 120, true, false),
             provider ?? new FixedStatusProvider(CreateStatusSnapshot("diagnostic")),
             new RebootMarkerCoordinator(store, 120, new FixedTimeProvider(Now)),
             store,
             Now.AddMinutes(-1),
-            new FixedTimeProvider(Now));
+            new FixedTimeProvider(Now),
+            maintenanceManager);
 
     private static IncomingBotCommand Command(long chatId, string text, DateTimeOffset? sentAt = null) =>
         new(chatId, 42, text, sentAt ?? Now);
@@ -316,6 +380,27 @@ public static class BotCommandRouterTests
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+
+    private sealed class MemoryMaintenanceStore : IMaintenanceStateStore
+    {
+        private MaintenanceStateSnapshot? _snapshot;
+
+        public ValueTask<MaintenanceStateSnapshot?> LoadAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(_snapshot);
+
+        public ValueTask SaveAsync(
+            MaintenanceStateSnapshot snapshot,
+            long expectedGeneration,
+            CancellationToken cancellationToken)
+        {
+            var actual = _snapshot?.Generation ?? 0;
+            if (actual != expectedGeneration)
+                throw new InvalidOperationException("Maintenance state generation conflict.");
+            _snapshot = snapshot;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class MemoryStore(RecoveryStateSnapshot? snapshot) : IRecoveryStateStore

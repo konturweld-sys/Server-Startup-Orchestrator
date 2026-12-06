@@ -250,6 +250,36 @@ public sealed class MaintenanceManager
         new HashSet<string>(GetActiveEntries().Select(entry => entry.ComponentId),
             StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Serializes a potential SCM start against maintenance changes. If this method
+    /// enters first, the maintenance command is not acknowledged until the start
+    /// attempt finishes; if maintenance enters first, the action is suppressed.
+    /// </summary>
+    public async ValueTask<bool> ExecuteIfNotActiveAsync(
+        string componentId,
+        Func<CancellationToken, ValueTask> action,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(componentId);
+        ArgumentNullException.ThrowIfNull(action);
+        if (!_componentIds.Contains(componentId))
+            throw new ArgumentException("Unknown component ID.", nameof(componentId));
+
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var state = Volatile.Read(ref _state)
+                ?? throw new InvalidOperationException("Maintenance manager has not been initialized.");
+            var now = _timeProvider.GetUtcNow().ToUniversalTime();
+            if (state.Entries.TryGetValue(componentId, out var entry) && entry.ExpiresAtUtc > now)
+                return false;
+
+            await action(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally { _writeGate.Release(); }
+    }
+
     public async ValueTask<MaintenanceOperationResult> EnableAsync(
         IReadOnlyCollection<string> componentIds,
         int minutes,

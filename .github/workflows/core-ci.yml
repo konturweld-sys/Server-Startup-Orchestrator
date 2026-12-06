@@ -35,7 +35,7 @@ jobs:
 
   windows-build:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -53,3 +53,18 @@ jobs:
 
       - name: Run Core assertions on Windows
         run: dotnet run --no-build --configuration Release --project tests/ServerStartupOrchestrator.Core.Tests/ServerStartupOrchestrator.Core.Tests.csproj
+
+      - name: Publish self-contained Windows x64 package
+        run: dotnet publish src/ServerStartupOrchestrator.Worker/ServerStartupOrchestrator.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/publish/win-x64
+
+      - name: Smoke test published package
+        shell: pwsh
+        run: .\artifacts\publish\win-x64\ServerStartupOrchestrator.Worker.exe --smoke-test
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ServerStartupOrchestrator-win-x64
+          path: artifacts/publish/win-x64/
+          if-no-files-found: error
+          retention-days: 14

@@ -45,6 +45,17 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Validate Telegram setup script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/Configure-Telegram.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+
       - name: Build Windows Worker Service
         run: dotnet build ServerStartupOrchestrator.sln --configuration Release
 

@@ -98,6 +98,7 @@ public sealed class OrchestratorRuntimeLoop(
 
                 snapshot = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new RecoveryStateCorruptException("Recovery state is missing during watchdog cycle.");
+                var snapshotBeforeCycle = snapshot;
 
                 // A scheduler-issued action is reconciled on the next tick even when the
                 // original startup gate was already open. This resolves stopped-after-Issued
@@ -120,7 +121,7 @@ public sealed class OrchestratorRuntimeLoop(
                     ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
                 snapshot = committedAfterSchedule;
                 schedulingResult = result;
-                PublishSchedulingEvents(result, committedAfterSchedule);
+                PublishSchedulingEvents(result, snapshotBeforeCycle, committedAfterSchedule);
                 if (!startupSummaryPublished && gate.IsBootReconciled &&
                     snapshot.BootBaseline is { } bootBaseline)
                 {
@@ -391,20 +392,31 @@ public sealed class OrchestratorRuntimeLoop(
         CancellationToken cancellationToken)
     {
         var total = result.Components.Count;
-        var healthy = result.Components.Values.Count(component =>
-            component.Status == ScheduledComponentStatus.Healthy);
-        var issues = total - healthy;
-        var severity = issues == 0
-            ? OrchestratorEventSeverity.Information
-            : OrchestratorEventSeverity.Warning;
-        var reason = issues == 0
+        var issues = result.Components.Values
+            .Where(component => component.Status != ScheduledComponentStatus.Healthy)
+            .OrderBy(component => component.ComponentId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var healthy = total - issues.Length;
+        var severity = issues.Any(component => component.Status == ScheduledComponentStatus.Critical)
+            ? OrchestratorEventSeverity.Critical
+            : issues.Length == 0 ? OrchestratorEventSeverity.Information : OrchestratorEventSeverity.Warning;
+        var issueDetails = string.Join("; ", issues.Select(component =>
+        {
+            var reasonText = component.Reason ?? string.Empty;
+            if (reasonText.Length > 160)
+                reasonText = reasonText[..157] + "...";
+            return component.ComponentId + ": " + component.Status + " (" + reasonText + ")";
+        }));
+        var reason = issues.Length == 0
             ? $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy."
-            : $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy; {issues} require attention.";
+            : $"Windows OS boot detected. Initial watchdog check completed: {healthy}/{total} components healthy; {issues.Length} require attention: {issueDetails}.";
 
+        var summaryState = severity == OrchestratorEventSeverity.Critical
+            ? "Critical"
+            : issues.Length == 0 ? "Healthy" : "AttentionRequired";
         var item = new OrchestratorEvent(
             CreateBootSummaryEventId(bootId), _clock.UtcNow.ToUniversalTime(), "os-startup", null,
-            "OsBootSummary", severity == OrchestratorEventSeverity.Information ? "Healthy" : "AttentionRequired",
-            reason, severity);
+            "OsBootSummary", summaryState, reason, severity);
         try
         {
             // Bypass the volatile in-memory channel: the host sink commits this event
@@ -432,7 +444,17 @@ public sealed class OrchestratorRuntimeLoop(
         return new Guid(bytes.AsSpan(0, 16));
     }
 
-    private void PublishSchedulingEvents(SchedulingCycleResult result, RecoveryStateSnapshot snapshot)
+    private static Guid CreateIncidentTransitionEventId(Guid incidentId, string eventCode)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"ServerStartupOrchestrator:{eventCode}:{incidentId:N}"));
+        return new Guid(bytes.AsSpan(0, 16));
+    }
+
+    private void PublishSchedulingEvents(
+        SchedulingCycleResult result,
+        RecoveryStateSnapshot previousSnapshot,
+        RecoveryStateSnapshot snapshot)
     {
         foreach (var component in result.Components.Values)
         {
@@ -465,6 +487,27 @@ public sealed class OrchestratorRuntimeLoop(
                 Guid.NewGuid(), _clock.UtcNow.ToUniversalTime(), diagnostic.ComponentId,
                 incident?.IncidentId, diagnostic.EventCode, diagnostic.EventCode,
                 diagnostic.Reason, OrchestratorEventSeverity.Warning));
+        }
+
+        // A closed incident is a state transition, not a periodic Healthy heartbeat.
+        // Its deterministic ID prevents duplicate queue entries if the transition
+        // is observed again before the notification consumer commits it.
+        foreach (var previous in previousSnapshot.Incidents)
+        {
+            if (!previous.Value.IsOpen ||
+                !snapshot.Incidents.TryGetValue(previous.Key, out var current) ||
+                current.IsOpen)
+                continue;
+
+            _notifications.TryEnqueue(new OrchestratorEvent(
+                CreateIncidentTransitionEventId(previous.Value.IncidentId, "Recovered"),
+                _clock.UtcNow.ToUniversalTime(),
+                previous.Key,
+                previous.Value.IncidentId,
+                "Recovered",
+                "Healthy",
+                $"Component '{previous.Key}' returned to Healthy; incident {previous.Value.IncidentId} is closed.",
+                OrchestratorEventSeverity.Information));
         }
     }
 

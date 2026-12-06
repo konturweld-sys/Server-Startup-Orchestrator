@@ -133,6 +133,7 @@ var tests = new (string Name, Action Run)[]
     ("Persistence failure does not publish maintenance state", MaintenanceManagerTests.All[5].Run),
     ("Maintenance guard suppresses an action after activation", MaintenanceManagerTests.All[6].Run),
     ("Maintenance activation waits for an in-flight start action", MaintenanceManagerTests.All[7].Run),
+    ("JSON maintenance store survives reload and atomic replacement", MaintenanceManagerTests.All[8].Run),
     ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", OrchestratorRuntimeLoopTests.All[0].Run),
     ("OS boot summary retries after an orchestrator-only restart until durable delivery succeeds", OrchestratorRuntimeLoopTests.All[1].Run),
     ("OS boot summary lists every component requiring attention", OrchestratorRuntimeLoopTests.All[2].Run),

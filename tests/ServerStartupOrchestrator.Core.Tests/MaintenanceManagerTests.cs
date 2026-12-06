@@ -14,7 +14,9 @@ public static class MaintenanceManagerTests
         ("Disabling one component leaves other maintenance active", DisableIsScoped),
         ("Unknown component is rejected without persistence", UnknownComponentIsRejected),
         ("Maintenance state survives manager restart", StateSurvivesRestart),
-        ("Persistence failure does not publish maintenance state", PersistenceFailureDoesNotPublish)
+        ("Persistence failure does not publish maintenance state", PersistenceFailureDoesNotPublish),
+        ("Maintenance guard suppresses an action after activation", GuardSuppressesActionWhenActive),
+        ("Maintenance activation waits for an in-flight start action", ActivationWaitsForInFlightAction)
     ];
 
     private static void ActivationIsDurableAndTimeLimited()
@@ -101,6 +103,47 @@ public static class MaintenanceManagerTests
 
         Equal(false, result.Succeeded);
         Equal(0, manager.GetActiveEntries().Count);
+    }
+
+
+    private static void GuardSuppressesActionWhenActive()
+    {
+        var manager = CreateManager(new MemoryStore());
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        manager.EnableAsync(["rabbitmq"], 60, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var invoked = false;
+
+        var allowed = manager.ExecuteIfNotActiveAsync("rabbitmq", _ =>
+        {
+            invoked = true;
+            return ValueTask.CompletedTask;
+        }, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        Equal(false, allowed);
+        Equal(false, invoked);
+    }
+
+    private static void ActivationWaitsForInFlightAction()
+    {
+        var manager = CreateManager(new MemoryStore());
+        manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var actionTask = manager.ExecuteIfNotActiveAsync("rabbitmq", async _ =>
+        {
+            entered.SetResult();
+            await release.Task.ConfigureAwait(false);
+        }, CancellationToken.None).AsTask();
+        entered.Task.GetAwaiter().GetResult();
+
+        var enableTask = manager.EnableAsync(["rabbitmq"], 60, CancellationToken.None).AsTask();
+        Equal(false, enableTask.IsCompleted);
+        release.SetResult();
+
+        Equal(true, actionTask.GetAwaiter().GetResult());
+        Equal(true, enableTask.GetAwaiter().GetResult().Succeeded);
+        Equal(true, manager.GetActiveComponentIds().Contains("rabbitmq"));
     }
 
     private static MaintenanceManager CreateManager(MemoryStore store, TimeProvider? clock = null) =>

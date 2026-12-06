@@ -25,5 +25,6 @@
   <ItemGroup>
     <ProjectReference Include="../ServerStartupOrchestrator.Core/ServerStartupOrchestrator.Core.csproj" />
     <Content Include="TELEGRAM-COMMANDS.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../tools/Configure-Telegram.ps1" Link="tools/Configure-Telegram.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

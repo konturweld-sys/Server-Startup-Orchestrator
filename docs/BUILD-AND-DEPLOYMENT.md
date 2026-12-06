@@ -70,7 +70,8 @@ Worker расшифровывает EncryptedBotToken с DataProtectionScope.Cur
 4. Запустить PsExec64.exe из Microsoft Sysinternals из повышенной консоли, подставив номер текущей сессии:
 
 ~~~powershell
-.\PsExec64.exe -accepteula -i <SESSION_ID> -s powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\ServerStartupOrchestrator\tools\Configure-Telegram.ps1"
+$SessionId = 2 # замените на номер вашей текущей RDP-сессии из query session
+.\PsExec64.exe -accepteula -i $SessionId -s powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\ServerStartupOrchestrator\tools\Configure-Telegram.ps1"
 ~~~
 
 5. В открывшемся окне ввести AdminChatId, AllowedUserIds и токен. Токен вводится скрыто; не передавать его через аргументы, файлы, чат или Git.

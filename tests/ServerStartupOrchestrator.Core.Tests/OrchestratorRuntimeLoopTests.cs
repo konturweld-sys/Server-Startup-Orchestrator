@@ -138,8 +138,8 @@ internal static class OrchestratorRuntimeLoopTests
         var summary = sink.Items.Single(item => item.EventCode == "OsBootSummary");
         Equal(OrchestratorEventSeverity.Warning, summary.Severity);
         Equal("AttentionRequired", summary.State);
-        Contains("alpha", summary.Reason);
-        Contains("beta", summary.Reason);
+        Equal(true, summary.Reason.Contains("alpha", StringComparison.Ordinal));
+        Equal(true, summary.Reason.Contains("beta", StringComparison.Ordinal));
         Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
     }
 

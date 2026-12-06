@@ -35,15 +35,14 @@ internal static class OrchestratorRuntimeLoopTests
         var clock = new FakeClock(InitialNow, cancelAfterDelayCount: 3);
         var store = new MemoryStore();
         var observer = new DelegateObserver((id, _) =>
-        {
-            clock.Advance(TimeSpan.FromSeconds(12));
-            return Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow));
-        });
+            Task.FromResult(Fact(id, ServiceStatus.Running, ReadinessStatus.Ready, clock.UtcNow)));
         var boot = new FakeBoot(Boot(clock.UtcNow));
         var sink = new RecordingSink();
         var dispatcher = Dispatcher(sink);
         var consumer = dispatcher.RunAsync(CancellationToken.None);
-        var components = new[] { Component("worker", ManagementPolicy.ObserveOnly) };
+        var components = Enumerable.Range(1, 15)
+            .Select(index => Component($"worker-{index:00}", ManagementPolicy.ObserveOnly))
+            .ToArray();
         var runtime = Runtime(Config(components, stabilization: 5), store, observer, boot,
             new FakeLoad(clock), new FakeCommands(), dispatcher, clock);
 
@@ -53,14 +52,15 @@ internal static class OrchestratorRuntimeLoopTests
         dispatcher.DisposeAsync().AsTask().GetAwaiter().GetResult();
         consumer.GetAwaiter().GetResult();
 
-        Equal(1, sink.Items.Count(item => item.EventCode == "OsBootSummary"));
-        Equal(false, sink.Items.Any(item => item.EventCode == "ComponentState" && item.Severity == OrchestratorEventSeverity.Information));
+        var summary = sink.Items.Single(item => item.EventCode == "OsBootSummary");
+        Equal(true, summary.Reason.Contains("15/15 components healthy", StringComparison.Ordinal));
+        Equal(1, sink.Items.Count); // No per-component Healthy messages across two watchdog cycles.
         Equal(1, boot.CallCount);
-        Equal(2, observer.CallCount);
+        Equal(30, observer.CallCount);
         Equal(1, store.SaveCount); // One boot baseline commit; watchdog ticks do not rewrite it.
         Equal(TimeSpan.FromSeconds(5), clock.Delays[0]);
-        Equal(TimeSpan.FromSeconds(18), clock.Delays[1]);
-        Equal(TimeSpan.FromSeconds(18), clock.Delays[2]);
+        Equal(TimeSpan.FromSeconds(30), clock.Delays[1]);
+        Equal(TimeSpan.FromSeconds(30), clock.Delays[2]);
     }
 
     private static void StartupSummaryRetriesAfterOrchestratorRestart()

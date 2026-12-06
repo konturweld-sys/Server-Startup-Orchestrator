@@ -1,6 +1,6 @@
 # Core domain and test runner
 
-The Core test project is a dependency-free executable assertion runner targeting .NET 10. It contains **145 assertions**. All 140 passed locally on Windows with SDK `10.0.100` and in GitHub Actions on both `ubuntu-latest` and `windows-latest`, where the workflow installs the .NET 10 SDK through `10.0.x`. The Windows job also builds the Worker and runs its `--smoke-test`.
+The Core test project is a dependency-free executable assertion runner targeting .NET 10. It contains **145 assertions**. All 145 passed in GitHub Actions on both `ubuntu-latest` and `windows-latest`, where the workflow installs the .NET 10 SDK through `10.0.x`. The Windows job also builds the Worker and runs its `--smoke-test`.
 
 PR #3 added explicit Windows line-ending regression coverage and enabled the complete Core assertion runner in Windows CI. The regression verifies that the valid INI fixture parses equivalently with LF and CRLF line endings.
 

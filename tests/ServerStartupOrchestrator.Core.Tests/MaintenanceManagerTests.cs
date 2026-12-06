@@ -129,7 +129,7 @@ public static class MaintenanceManagerTests
         var manager = CreateManager(new MemoryStore());
         manager.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var actionTask = manager.ExecuteIfNotActiveAsync("rabbitmq", async _ =>
         {

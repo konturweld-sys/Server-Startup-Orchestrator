@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using ServerStartupOrchestrator.Core.Commands;
 using ServerStartupOrchestrator.Core.Configuration;
 using ServerStartupOrchestrator.Core.Domain;
 using ServerStartupOrchestrator.Core.Notifications;
@@ -23,7 +24,8 @@ public sealed class OrchestratorRuntimeLoop(
     IOrchestratorClock? clock = null,
     int maximumConcurrentObservations = 8,
     RuntimeStatusSnapshotProvider? statusPublisher = null,
-    Func<ServerLoadSnapshot?>? latestLoadSnapshot = null)
+    Func<ServerLoadSnapshot?>? latestLoadSnapshot = null,
+    MaintenanceManager? maintenanceManager = null)
 {
     private readonly OrchestratorConfiguration _configuration =
         configuration ?? throw new ArgumentNullException(nameof(configuration));
@@ -45,6 +47,7 @@ public sealed class OrchestratorRuntimeLoop(
         : throw new ArgumentOutOfRangeException(nameof(maximumConcurrentObservations));
     private readonly RuntimeStatusSnapshotProvider? _statusPublisher = statusPublisher;
     private readonly Func<ServerLoadSnapshot?>? _latestLoadSnapshot = latestLoadSnapshot;
+    private readonly MaintenanceManager? _maintenanceManager = maintenanceManager;
     private long _tickNumber;
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -115,7 +118,8 @@ public sealed class OrchestratorRuntimeLoop(
                 var result = await _scheduler.ScheduleAsync(
                     new SchedulingCycleContext(GetExecutionGate(gate), _configuration.Components, observations,
                         snapshot, _clock.UtcNow.ToUniversalTime(),
-                        _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds()),
+                        _configuration.General.ServiceStartTimeoutSeconds, GetMaintenanceComponentIds(),
+                        _maintenanceManager),
                     cancellationToken).ConfigureAwait(false);
                 var committedAfterSchedule = await _recovery.LoadValidatedAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new RecoveryStateCorruptException("Recovery state disappeared after scheduler execution.");
@@ -333,12 +337,19 @@ public sealed class OrchestratorRuntimeLoop(
 
     private IReadOnlySet<string>? GetMaintenanceComponentIds()
     {
-        if (!_configuration.Maintenance.Enabled)
-            return null;
-        if (_configuration.Maintenance.Scope.Equals("All", StringComparison.OrdinalIgnoreCase))
-            return new HashSet<string>(_configuration.Components.Select(component => component.Id),
-                StringComparer.OrdinalIgnoreCase);
-        return new HashSet<string>(_configuration.Maintenance.ComponentIds, StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_configuration.Maintenance.Enabled)
+        {
+            if (_configuration.Maintenance.Scope.Equals("All", StringComparison.OrdinalIgnoreCase))
+                ids.UnionWith(_configuration.Components.Select(component => component.Id));
+            else
+                ids.UnionWith(_configuration.Maintenance.ComponentIds);
+        }
+
+        if (_maintenanceManager is not null)
+            ids.UnionWith(_maintenanceManager.GetActiveComponentIds());
+
+        return ids.Count == 0 ? null : ids;
     }
 
     private StartupGateState GetExecutionGate(StartupGateState gate)

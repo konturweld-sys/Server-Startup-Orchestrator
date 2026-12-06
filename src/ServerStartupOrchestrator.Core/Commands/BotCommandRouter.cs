@@ -47,6 +47,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
     private readonly IRecoveryStateStore _stateStore;
     private readonly DateTimeOffset _orchestratorStartedAtUtc;
     private readonly TimeProvider _timeProvider;
+    private readonly MaintenanceManager? _maintenanceManager;
     private readonly ConcurrentDictionary<long, DateTimeOffset> _lastCommandByChat = new();
 
     public BotCommandRouter(
@@ -55,7 +56,8 @@ public sealed class BotCommandRouter : IBotCommandHandler
         RebootMarkerCoordinator rebootMarkers,
         IRecoveryStateStore stateStore,
         DateTimeOffset orchestratorStartedAtUtc,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        MaintenanceManager? maintenanceManager = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _statusProvider = statusProvider ?? throw new ArgumentNullException(nameof(statusProvider));
@@ -68,6 +70,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
             throw new ArgumentOutOfRangeException(nameof(options));
         _orchestratorStartedAtUtc = orchestratorStartedAtUtc;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _maintenanceManager = maintenanceManager;
     }
 
     public async ValueTask<BotCommandResponse> HandleAsync(
@@ -114,6 +117,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
             "/cancel-reboot" when arguments.Length == 0 =>
                 FromOperation(await _rebootMarkers.CancelAsync(cancellationToken).ConfigureAwait(false)),
             "/cancel-reboot" => Error("Использование: /cancel-reboot"),
+            "/maintenance" => await MaintenanceAsync(arguments, cancellationToken).ConfigureAwait(false),
             _ => Error("Неизвестная команда. Используйте /help.")
         };
     }
@@ -229,11 +233,81 @@ public sealed class BotCommandRouter : IBotCommandHandler
         return FromOperation(await _rebootMarkers.ScheduleAsync(minutes, reason, cancellationToken).ConfigureAwait(false));
     }
 
+    private async ValueTask<BotCommandResponse> MaintenanceAsync(
+        string arguments,
+        CancellationToken cancellationToken)
+    {
+        if (_maintenanceManager is null)
+            return Error("Управление обслуживанием не инициализировано.");
+
+        if (string.IsNullOrWhiteSpace(arguments) ||
+            arguments.Equals("list", StringComparison.OrdinalIgnoreCase))
+            return MaintenanceStatus();
+
+        var parts = arguments.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 3 && parts[0].Equals("on", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var minutes))
+                return Error("Продолжительность должна быть целым числом минут.");
+            var ids = ResolveMaintenanceTarget(parts[1]);
+            if (ids.Count == 0)
+                return Error("Неизвестный компонент. Используйте /maintenance list.");
+            return FromMaintenance(await _maintenanceManager.EnableAsync(ids, minutes, cancellationToken)
+                .ConfigureAwait(false));
+        }
+
+        if (parts.Length == 2 && parts[0].Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            var ids = ResolveMaintenanceTarget(parts[1]);
+            if (ids.Count == 0)
+                return Error("Неизвестный компонент. Используйте /maintenance list.");
+            return FromMaintenance(await _maintenanceManager.DisableAsync(ids, cancellationToken)
+                .ConfigureAwait(false));
+        }
+
+        return Error(string.Join("\n",
+            "Использование:",
+            "/maintenance",
+            "/maintenance list",
+            "/maintenance on all &lt;минуты&gt;",
+            "/maintenance off all",
+            "/maintenance on &lt;компонент&gt; &lt;минуты&gt;",
+            "/maintenance off &lt;компонент&gt;"));
+    }
+
+    private IReadOnlyList<string> ResolveMaintenanceTarget(string target)
+    {
+        var all = _maintenanceManager!.GetAllComponentIds();
+        return target.Equals("all", StringComparison.OrdinalIgnoreCase)
+            ? all
+            : all.Where(id => id.Equals(target, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
+    private BotCommandResponse MaintenanceStatus()
+    {
+        var manager = _maintenanceManager!;
+        var active = manager.GetActiveEntries().ToDictionary(
+            entry => entry.ComponentId, StringComparer.OrdinalIgnoreCase);
+        var lines = new List<string> { "<b>Режим обслуживания</b>" };
+        foreach (var id in manager.GetAllComponentIds())
+        {
+            if (active.TryGetValue(id, out var entry))
+                lines.Add($"• <b>{Encode(id)}</b> — включён до {Encode(entry.ExpiresAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture))}");
+            else
+                lines.Add($"• <b>{Encode(id)}</b> — выключен");
+        }
+        return Reply(string.Join("\n", lines));
+    }
+
+    private static BotCommandResponse FromMaintenance(MaintenanceOperationResult result) =>
+        result.Succeeded ? Reply(Encode(result.Message)) : Error(Encode(result.Message));
+
     private BotCommandResponse Help() => Reply(string.Join("\n",
         "<b>Команды администратора</b>",
+        "/maintenance [list|on &lt;компонент|all&gt; &lt;минуты&gt;|off &lt;компонент|all&gt;] — обслуживание",
         "/status — сводка последнего такта",
-        "/incident <id> — карточка инцидента",
-        "/plan-reboot <минуты> [причина] (меню: /plan_reboot) — зарегистрировать маркер",
+        "/incident &lt;id&gt; — карточка инцидента",
+        "/plan-reboot &lt;минуты&gt; [причина] (меню: /plan_reboot) — зарегистрировать маркер",
         "/cancel-reboot (меню: /cancel_reboot) — отменить маркер перезагрузки",
         "/help — эта справка",
         $"Режим: DryRun={_options.DryRun}; ActionsEnabled={_options.ActionsEnabled}",

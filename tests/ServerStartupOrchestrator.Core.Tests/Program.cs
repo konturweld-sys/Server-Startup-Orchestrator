@@ -125,6 +125,15 @@ var tests = new (string Name, Action Run)[]
     ("High load does not degrade an already healthy parent", DagLaunchSchedulerTests.All[5].Run),
     ("Manual restoration clears Critical and unblocks children", DagLaunchSchedulerTests.All[6].Run),
     ("Selected maintenance pauses only selected components", DagLaunchSchedulerTests.All[7].Run),
+    ("Maintenance activation is durable and time-limited", MaintenanceManagerTests.All[0].Run),
+    ("Maintenance expiry automatically restores eligibility", MaintenanceManagerTests.All[1].Run),
+    ("Disabling one component leaves other maintenance active", MaintenanceManagerTests.All[2].Run),
+    ("Unknown component is rejected without persistence", MaintenanceManagerTests.All[3].Run),
+    ("Maintenance state survives manager restart", MaintenanceManagerTests.All[4].Run),
+    ("Persistence failure does not publish maintenance state", MaintenanceManagerTests.All[5].Run),
+    ("Maintenance guard suppresses an action after activation", MaintenanceManagerTests.All[6].Run),
+    ("Maintenance activation waits for an in-flight start action", MaintenanceManagerTests.All[7].Run),
+    ("JSON maintenance store survives reload and atomic replacement", MaintenanceManagerTests.All[8].Run),
     ("Runtime performs startup reconciliation once then runs periodic watchdog cycles", OrchestratorRuntimeLoopTests.All[0].Run),
     ("OS boot summary retries after an orchestrator-only restart until durable delivery succeeds", OrchestratorRuntimeLoopTests.All[1].Run),
     ("OS boot summary lists every component requiring attention", OrchestratorRuntimeLoopTests.All[2].Run),
@@ -150,7 +159,11 @@ var tests = new (string Name, Action Run)[]
     ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run),
     ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run),
     ("Cancel reboot clears active marker with next generation", BotCommandRouterTests.All[13].Run),
-    ("Status returns all 15 configured components", BotCommandRouterTests.All[14].Run)
+    ("Status returns all 15 configured components", BotCommandRouterTests.All[14].Run),
+    ("Maintenance command lists all components and current state", BotCommandRouterTests.All[15].Run),
+    ("Maintenance command enables one component for a duration", BotCommandRouterTests.All[16].Run),
+    ("Maintenance command enables all components", BotCommandRouterTests.All[17].Run),
+    ("Maintenance command disables only selected component", BotCommandRouterTests.All[18].Run)
 };
 
 var failures = new List<string>();

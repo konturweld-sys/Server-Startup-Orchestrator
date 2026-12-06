@@ -219,27 +219,48 @@ public sealed class DagLaunchScheduler(
             if (string.IsNullOrWhiteSpace(serviceName))
                 throw new InvalidOperationException($"StartIfStopped component '{id}' has no Windows service name.");
 
-            // PrepareStart persists Prepared with CAS before the command executor is reached.
-            var actionId = Guid.NewGuid();
-            var prepared = await _recoveryCoordinator.PrepareStartAsync(
-                id, actionId, _attemptPolicy, context.NowUtc, cancellationToken, recovery.Generation)
-                .ConfigureAwait(false);
+            // Serialize the durable intent and SCM side effect against Telegram
+            // maintenance activation. A command accepted first suppresses this start;
+            // an already-running start attempt completes before maintenance is accepted.
+            Func<CancellationToken, ValueTask> startAction = async token =>
+            {
+                var actionId = Guid.NewGuid();
+                var prepared = await _recoveryCoordinator.PrepareStartAsync(
+                    id, actionId, _attemptPolicy, context.NowUtc, token, recovery.Generation)
+                    .ConfigureAwait(false);
 
-            // If shutdown was requested after Prepared was durably committed,
-            // preserve the intent for reconciliation but do not begin a new SCM side effect.
-            cancellationToken.ThrowIfCancellationRequested();
+                // If shutdown was requested after Prepared was durably committed,
+                // preserve the intent for reconciliation but do not begin a new SCM side effect.
+                token.ThrowIfCancellationRequested();
 
-            var startTimeout = TimeSpan.FromSeconds(
-                component.ServiceStartTimeoutSeconds ?? context.DefaultServiceStartTimeoutSeconds);
-            await _commandExecutor.StartServiceAsync(
-                serviceName,
-                startTimeout,
-                cancellationToken).ConfigureAwait(false);
+                var startTimeout = TimeSpan.FromSeconds(
+                    component.ServiceStartTimeoutSeconds ?? context.DefaultServiceStartTimeoutSeconds);
+                await _commandExecutor.StartServiceAsync(
+                    serviceName, startTimeout, token).ConfigureAwait(false);
 
-            // If this write fails, the durable Prepared intent remains for startup reconciliation.
-            await _recoveryCoordinator.MarkStartIssuedAsync(
-                id, actionId, _attemptPolicy, context.NowUtc, cancellationToken, prepared.Generation)
-                .ConfigureAwait(false);
+                // If this write fails, the durable Prepared intent remains for startup reconciliation.
+                await _recoveryCoordinator.MarkStartIssuedAsync(
+                    id, actionId, _attemptPolicy, context.NowUtc, token, prepared.Generation)
+                    .ConfigureAwait(false);
+            };
+
+            var startAllowed = true;
+            if (context.MaintenanceManager is null)
+            {
+                await startAction(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                startAllowed = await context.MaintenanceManager.ExecuteIfNotActiveAsync(
+                    id, startAction, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!startAllowed)
+            {
+                results[id] = Result(id, ScheduledComponentStatus.MaintenancePaused,
+                    "Automated actions are paused for this component by maintenance mode.");
+                continue;
+            }
 
             results[id] = Result(id, ScheduledComponentStatus.StartIssued,
                 "Start request accepted; durable Issued state was confirmed.");

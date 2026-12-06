@@ -4,16 +4,15 @@ Windows service for ordered startup, readiness monitoring, and bounded recovery 
 
 ## Project status
 
-**Core and Worker implementation through Stage 5.5 is complete.** The platform-neutral Core implements configuration validation, component/dependency modeling, load-aware scheduling, durable recovery state, boot reconciliation, watchdog runtime, and notification dispatch. The Windows Worker Service provides Windows-specific observation and adapters, durable Outbox delivery, DPAPI-protected Telegram credentials, Windows Event Log reporting, and an optional interactive Telegram command gateway.
+**Core and Worker implementation through Telegram maintenance commands is complete.** The platform-neutral Core implements configuration validation, component/dependency modeling, load-aware scheduling, durable recovery state, boot reconciliation, watchdog runtime, notification dispatch, and time-limited maintenance overrides. The Windows Worker Service provides Windows-specific observation and adapters, durable Outbox delivery, DPAPI-protected Telegram credentials, Windows Event Log reporting, and an optional interactive Telegram command gateway.
 
 **Verification status:**
-- Core assertion runner: **140/140 passed** locally on Windows with .NET SDK `10.0.100`.
-- GitHub Actions: **140/140 Core assertions passed** on `ubuntu-latest` and `windows-latest`; the Windows job also builds the Worker and passes `--smoke-test`. CI installs the .NET 10 SDK through `10.0.x`.
-- PR #3 added LF/CRLF normalization coverage and runs the complete Core assertion runner on Windows CI. The merged main commit is `dd5d9de638ae331a5081f843ac0bf6dbb3a70bb5`.
-- PR #4 was merged into `main` as `a2dfdebb0f07a7751a15a2b892c4a23d5f3a7316`; it pins the SDK baseline in `global.json` to `10.0.100` with `latestFeature` roll-forward and synchronizes implementation/roadmap status.
-- PR #5 was merged into `main` as `037605e48f79e39bdab1bbb2e256fb2efc39c131`; it adds the target-specific 15-component ObserveOnly template and build/deployment procedure. This is preparation only, not a production deployment.
+- Core assertion runner: **158/158 passed** on both `ubuntu-latest` and `windows-latest`.
+- GitHub Actions builds the Worker on Windows and runs its `--smoke-test`.
+- PR #8 was merged into `main` as `d38de6bc4a6b18046e6066952a018b36a7e3502d`; it adds durable Telegram maintenance commands, atomic maintenance-state persistence, and synchronization between maintenance activation and in-flight SCM starts.
+- The Windows CI job publishes a self-contained `win-x64` artifact named `ServerStartupOrchestrator-win-x64`; the published EXE is smoke-tested before upload.
 
-**Stage 6 status:** Phase 6.1 read-only inventory of `WIN-VAJ2LG8GNKM` is complete. Phase 6.2 ObserveOnly package validation and deployment are separate gates. No production service-control action has been enabled or performed.
+**Stage 6 status:** Phase 6.1 read-only inventory of `WIN-VAJ2LG8GNKM` is complete. Phase 6.2 package validation and ObserveOnly deployment remain separate gates. No production deployment is performed by CI.
 
 The project repository is the authoritative place for source code, specifications, decisions, and progress. Do not rely on chat history as the project record.
 
@@ -21,11 +20,12 @@ The project repository is the authoritative place for source code, specification
 
 - `src/ServerStartupOrchestrator.Core` — platform-neutral domain, configuration, scheduling, persistence, runtime, and notification contracts.
 - `src/ServerStartupOrchestrator.Worker` — Windows Service host and Windows-specific adapters targeting `net10.0-windows`.
-- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free Core assertion runner (140 assertions).
+- `tests/ServerStartupOrchestrator.Core.Tests` — dependency-free Core assertion runner (158 assertions).
 - `docs/IMPLEMENTATION-CORE.md` — implementation boundaries and verification baseline.
 - `docs/CORE-TESTS.md` — assertion coverage and execution instructions.
 - `docs/ROADMAP.md` — completed stages and operational acceptance gates.
-- `.github/workflows/core-ci.yml` — Ubuntu and Windows CI; Windows also runs Worker `--smoke-test`.
+- `.github/workflows/core-ci.yml` — Ubuntu and Windows CI; Windows builds, smoke-tests, publishes, and uploads the self-contained package.
+- `tools/Configure-Telegram.ps1` — one-time Telegram credential setup under LocalSystem on the target server.
 - `global.json` — .NET SDK baseline `10.0.100`, with `latestFeature` roll-forward to support CI's `10.0.x` SDK.
 
 ## Worker capabilities implemented
@@ -34,7 +34,8 @@ The project repository is the authoritative place for source code, specification
 - Fail-closed recovery-state persistence and boot reconciliation, including atomic JSON replacement and generation checks.
 - Durable filesystem Outbox, retry/backoff, quarantine, secret redaction, and Windows Event Log notifications.
 - Telegram token protection through Windows DPAPI with `DataProtectionScope.CurrentUser`.
-- Optional interactive commands: `/status`, `/incident`, `/plan-reboot`, `/cancel-reboot`, and `/help`. Commands are authorization-checked; reboot commands only update the durable planned-reboot marker and do not invoke SCM or reboot Windows.
+- Interactive commands: `/status`, `/incident`, `/plan_reboot`, `/cancel_reboot`, `/maintenance`, and `/help`.
+- Maintenance overrides are time-limited (maximum 1440 minutes), survive orchestrator restarts, never stop services, and suppress only automatic starts for selected components. Observation continues.
 
 ## Approved operating and safety principles
 

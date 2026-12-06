@@ -64,7 +64,7 @@ function Set-IniValue {
     if ($keyMatchIndexes.Count -gt 1) {
         throw "INI contains duplicate [$Section] $Key entries. Resolve duplicates manually."
     }
-    if ($matches.Count -eq 1) {
+    if ($keyMatchIndexes.Count -eq 1) {
         $Lines[$keyMatchIndexes[0]] = "$Key=$Value"
     }
     else {

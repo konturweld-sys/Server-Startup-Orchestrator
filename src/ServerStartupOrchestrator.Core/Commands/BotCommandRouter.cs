@@ -269,10 +269,10 @@ public sealed class BotCommandRouter : IBotCommandHandler
             "Использование:",
             "/maintenance",
             "/maintenance list",
-            "/maintenance on all <минуты>",
+            "/maintenance on all &lt;минуты&gt;",
             "/maintenance off all",
-            "/maintenance on <компонент> <минуты>",
-            "/maintenance off <компонент>"));
+            "/maintenance on &lt;компонент&gt; &lt;минуты&gt;",
+            "/maintenance off &lt;компонент&gt;"));
     }
 
     private IReadOnlyList<string> ResolveMaintenanceTarget(string target)
@@ -304,7 +304,7 @@ public sealed class BotCommandRouter : IBotCommandHandler
 
     private BotCommandResponse Help() => Reply(string.Join("\n",
         "<b>Команды администратора</b>",
-        "/maintenance [list|on <компонент|all> <минуты>|off <компонент|all>] — обслуживание",
+        "/maintenance [list|on &lt;компонент|all&gt; &lt;минуты&gt;|off &lt;компонент|all&gt;] — обслуживание",
         "/status — сводка последнего такта",
         "/incident <id> — карточка инцидента",
         "/plan-reboot <минуты> [причина] (меню: /plan_reboot) — зарегистрировать маркер",

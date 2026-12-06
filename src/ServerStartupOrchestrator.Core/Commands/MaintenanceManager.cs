@@ -283,7 +283,7 @@ public sealed class MaintenanceManager
 
         return await UpdateAsync(current =>
         {
-            var entries = new Dictionary<string, MaintenanceEntry>(current.Entries, StringComparer.OrdinalIgnoreCase);
+            var entries = current.Entries.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
             var removed = ids.Any(entries.Remove);
             if (!removed) return current;
             var now = _timeProvider.GetUtcNow().ToUniversalTime();

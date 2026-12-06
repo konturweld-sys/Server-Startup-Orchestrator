@@ -106,6 +106,12 @@ public sealed class OrchestratorWorker(
             maximumFiles: 2000,
             corruptionReporter: message => eventLog.TryWriteLifecycle(message, EventLogEntryType.Warning));
 
+        var maintenanceManager = new MaintenanceManager(
+            new JsonFileMaintenanceStateStore(Path.Combine(
+                configuration.General.StateDirectory, "maintenance-state.json")),
+            configuration.Components.Select(component => component.Id));
+        await maintenanceManager.InitializeAsync(stoppingToken).ConfigureAwait(false);
+
         var loadProvider = services.GetRequiredService<WindowsPerformanceLoadProvider>();
         var stateInitialization = stateStore.LoadStateAsync(stoppingToken).AsTask();
         var outboxInitialization = outbox.CountAsync(stoppingToken).AsTask();
@@ -211,7 +217,8 @@ public sealed class OrchestratorWorker(
                     statusPublisher,
                     new RebootMarkerCoordinator(stateStore, configuration.Telegram.MaxRebootMarkerMinutes),
                     stateStore,
-                    orchestratorStartedAtUtc);
+                    orchestratorStartedAtUtc,
+                    maintenanceManager: maintenanceManager);
                 commandListener = new TelegramCommandListener(
                     telegramClient,
                     commandHandler,
@@ -231,7 +238,8 @@ public sealed class OrchestratorWorker(
                 scheduler,
                 dispatcher,
                 statusPublisher: statusPublisher,
-                latestLoadSnapshot: loadProvider.GetLatestSnapshot);
+                latestLoadSnapshot: loadProvider.GetLatestSnapshot,
+                maintenanceManager: maintenanceManager);
 
             using var samplerCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             var samplerTask = SampleLoadContinuouslyAsync(

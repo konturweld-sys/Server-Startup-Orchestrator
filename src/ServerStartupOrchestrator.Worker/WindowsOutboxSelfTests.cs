@@ -128,7 +128,14 @@ internal static class WindowsOutboxSelfTests
         var eventLogEvents = new List<OrchestratorEvent>();
         var eventLog = new WindowsEventLogSink(NullLogger<WindowsEventLogSink>.Instance, enabled: false);
         var sink = new DurableDiagnosticEventSink(outbox, eventLog, eventLogEvents.Add);
-        var routine = Event("routine-healthy", OrchestratorEventSeverity.Information, "healthy");
+        // Regression case from the production backlog: healthy component heartbeats
+        // are informational and must remain visible to Event Log, never enter Telegram.
+        var routine = Event("routine-healthy", OrchestratorEventSeverity.Information, "Service is Running and readiness is Ready.") with
+        {
+            EventCode = "ComponentState",
+            ComponentId = "pdm-database",
+            State = "Healthy"
+        };
         var warning = Event("warning", OrchestratorEventSeverity.Warning, "requires attention");
         var summary = Event("boot-summary", OrchestratorEventSeverity.Information, "boot healthy") with
         {

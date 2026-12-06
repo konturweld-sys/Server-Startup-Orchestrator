@@ -54,18 +54,18 @@ function Set-IniValue {
         return
     }
 
-    $matches = @()
+    $keyMatchIndexes = @()
     for ($i = $sectionStart + 1; $i -lt $sectionEnd; $i++) {
         if ($Lines[$i] -match ('^\s*' + [regex]::Escape($Key) + '\s*=')) {
-            $matches += $i
+            $keyMatchIndexes += $i
         }
     }
 
-    if ($matches.Count -gt 1) {
+    if ($keyMatchIndexes.Count -gt 1) {
         throw "INI contains duplicate [$Section] $Key entries. Resolve duplicates manually."
     }
     if ($matches.Count -eq 1) {
-        $Lines[$matches[0]] = "$Key=$Value"
+        $Lines[$keyMatchIndexes[0]] = "$Key=$Value"
     }
     else {
         $Lines.Insert($sectionEnd, "$Key=$Value")

@@ -16,7 +16,8 @@ public static class MaintenanceManagerTests
         ("Maintenance state survives manager restart", StateSurvivesRestart),
         ("Persistence failure does not publish maintenance state", PersistenceFailureDoesNotPublish),
         ("Maintenance guard suppresses an action after activation", GuardSuppressesActionWhenActive),
-        ("Maintenance activation waits for an in-flight start action", ActivationWaitsForInFlightAction)
+        ("Maintenance activation waits for an in-flight start action", ActivationWaitsForInFlightAction),
+        ("JSON maintenance store survives reload and atomic replacement", FileStoreRoundTripsAndReplaces)
     ];
 
     private static void ActivationIsDurableAndTimeLimited()
@@ -144,6 +145,38 @@ public static class MaintenanceManagerTests
         Equal(true, actionTask.GetAwaiter().GetResult());
         Equal(true, enableTask.GetAwaiter().GetResult().Succeeded);
         Equal(true, manager.GetActiveComponentIds().Contains("rabbitmq"));
+    }
+
+
+    private static void FileStoreRoundTripsAndReplaces()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sso-maintenance-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "maintenance-state.json");
+            var first = new MaintenanceManager(
+                new JsonFileMaintenanceStateStore(path),
+                ["rabbitmq"], timeProvider: new FakeTimeProvider(Now));
+            first.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            first.EnableAsync(["rabbitmq"], 60, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+            var reloaded = new MaintenanceManager(
+                new JsonFileMaintenanceStateStore(path),
+                ["rabbitmq"], timeProvider: new FakeTimeProvider(Now));
+            reloaded.InitializeAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            Equal(true, reloaded.GetActiveComponentIds().Contains("rabbitmq"));
+
+            reloaded.DisableAsync(["rabbitmq"], CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            var final = new JsonFileMaintenanceStateStore(path).LoadAsync(CancellationToken.None)
+                .AsTask().GetAwaiter().GetResult();
+            Equal(2L, final!.Generation);
+            Equal(0, final.Entries.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static MaintenanceManager CreateManager(MemoryStore store, TimeProvider? clock = null) =>

@@ -56,8 +56,8 @@ public static class BotCommandRouterTests
         Equal(true, response.ShouldReply);
         Contains("Обновлён UTC: 2026-12-04T12:00:00.0000000+00:00", response.ReplyText);
         Contains("Обновлён LOCAL: 2026-12-04 15:00:00 +03:00", response.ReplyText);
-        Contains("Запущен UTC: 2026-12-04T10:00:00.0000000+00:00", response.ReplyText);
-        Contains("Запущен LOCAL: 2026-12-04 13:00:00 +03:00", response.ReplyText);
+        Contains("Запущен UTC: 2026-12-04T11:58:00.0000000+00:00", response.ReplyText);
+        Contains("Запущен LOCAL: 2026-12-04 14:58:00 +03:00", response.ReplyText);
         Contains("CPU 12.5%", response.ReplyText);
         Contains("SCM gate: OPEN", response.ReplyText);
         Contains("gitea", response.ReplyText);

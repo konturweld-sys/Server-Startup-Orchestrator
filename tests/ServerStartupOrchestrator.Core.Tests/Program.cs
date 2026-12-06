@@ -156,7 +156,11 @@ var tests = new (string Name, Action Run)[]
     ("Per-chat command rate limit ignores rapid repeats", BotCommandRouterTests.All[11].Run),
     ("Plan reboot rejects indeterminate boot reconciliation", BotCommandRouterTests.All[12].Run),
     ("Cancel reboot clears active marker with next generation", BotCommandRouterTests.All[13].Run),
-    ("Status returns all 15 configured components", BotCommandRouterTests.All[14].Run)
+    ("Status returns all 15 configured components", BotCommandRouterTests.All[14].Run),
+    ("Maintenance command lists all components and current state", BotCommandRouterTests.All[15].Run),
+    ("Maintenance command enables one component for a duration", BotCommandRouterTests.All[16].Run),
+    ("Maintenance command enables all components", BotCommandRouterTests.All[17].Run),
+    ("Maintenance command disables only selected component", BotCommandRouterTests.All[18].Run)
 };
 
 var failures = new List<string>();

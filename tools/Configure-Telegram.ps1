@@ -72,7 +72,7 @@ function Set-IniValue {
     }
 }
 
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 if ($identity.User.Value -ne 'S-1-5-18') {
     throw 'This script must run as NT AUTHORITY\SYSTEM. Use an interactive LocalSystem session; do not encrypt under an administrator account.'
 }
@@ -89,10 +89,10 @@ if ($null -ne $service -and $service.Status -eq 'Running') {
     throw 'Stop ServerStartupOrchestrator before changing Telegram credentials. This script does not stop or restart services.'
 }
 
-$ConfigurationPath = [IO.Path]::GetFullPath($ConfigurationPath)
-$directory = [IO.Path]::GetDirectoryName($ConfigurationPath)
+$ConfigurationPath = [System.IO.Path]::GetFullPath($ConfigurationPath)
+$directory = [System.IO.Path]::GetDirectoryName($ConfigurationPath)
 $lines = [System.Collections.Generic.List[string]]::new()
-[IO.File]::ReadAllLines($ConfigurationPath, [Text.Encoding]::UTF8) | ForEach-Object { $lines.Add($_) }
+[System.IO.File]::ReadAllLines($ConfigurationPath, [System.Text.Encoding]::UTF8) | ForEach-Object { $lines.Add($_) }
 
 $existingCiphertext = Get-IniValue -Lines $lines.ToArray() -Section 'Telegram' -Key 'EncryptedBotToken'
 if (-not [string]::IsNullOrWhiteSpace($existingCiphertext) -and -not $Force) {
@@ -101,8 +101,8 @@ if (-not [string]::IsNullOrWhiteSpace($existingCiphertext) -and -not $Force) {
 
 $adminChatId = (Read-Host 'Telegram AdminChatId (numeric chat ID)').Trim()
 $parsedChatId = 0L
-if (-not [long]::TryParse($adminChatId, [Globalization.NumberStyles]::Integer,
-        [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedChatId) -or $parsedChatId -eq 0) {
+if (-not [long]::TryParse($adminChatId, [System.Globalization.NumberStyles]::Integer,
+        [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsedChatId) -or $parsedChatId -eq 0) {
     throw 'AdminChatId must be a non-zero numeric Telegram chat ID.'
 }
 
@@ -114,12 +114,12 @@ $allowedIds = [System.Collections.Generic.List[string]]::new()
 foreach ($item in $allowedRaw.Split(',')) {
     $value = $item.Trim()
     $parsedId = 0L
-    if (-not [long]::TryParse($value, [Globalization.NumberStyles]::Integer,
-            [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedId) -or $parsedId -le 0) {
+    if (-not [long]::TryParse($value, [System.Globalization.NumberStyles]::Integer,
+            [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsedId) -or $parsedId -le 0) {
         throw "Invalid AllowedUserIds value: '$value'. User IDs must be positive integers."
     }
-    if (-not $allowedIds.Contains($parsedId.ToString([Globalization.CultureInfo]::InvariantCulture))) {
-        $allowedIds.Add($parsedId.ToString([Globalization.CultureInfo]::InvariantCulture))
+    if (-not $allowedIds.Contains($parsedId.ToString([System.Globalization.CultureInfo]::InvariantCulture))) {
+        $allowedIds.Add($parsedId.ToString([System.Globalization.CultureInfo]::InvariantCulture))
     }
 }
 
@@ -135,9 +135,9 @@ $cipherBytes = $null
 $tempPath = $null
 try {
     Add-Type -AssemblyName System.Security
-    $tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+    $tokenPointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
     $tokenChars = New-Object char[] $secureToken.Length
-    [Runtime.InteropServices.Marshal]::Copy($tokenPointer, $tokenChars, 0, $tokenChars.Length)
+    [System.Runtime.InteropServices.Marshal]::Copy($tokenPointer, $tokenChars, 0, $tokenChars.Length)
 
     $colonIndex = [Array]::IndexOf($tokenChars, [char]':')
     if ($colonIndex -lt 1 -or $colonIndex -ge ($tokenChars.Length - 1)) {
@@ -154,11 +154,11 @@ try {
         }
     }
 
-    $clearBytes = (New-Object Text.UTF8Encoding($false)).GetBytes($tokenChars)
-    $cipherBytes = [Security.Cryptography.ProtectedData]::Protect(
+    $clearBytes = ([System.Text.UTF8Encoding]::new($false)).GetBytes($tokenChars)
+    $cipherBytes = [System.Security.Cryptography.ProtectedData]::Protect(
         $clearBytes,
         $null,
-        [Security.Cryptography.DataProtectionScope]::CurrentUser)
+        [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
     $encryptedToken = [Convert]::ToBase64String($cipherBytes)
 
     Set-IniValue -Lines $lines -Section 'Telegram' -Key 'EncryptedBotToken' -Value $encryptedToken
@@ -169,11 +169,11 @@ try {
 
     $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $backupPath = "$ConfigurationPath.before-telegram-setup-$timestamp.bak"
-    $tempPath = Join-Path $directory ('.' + [IO.Path]::GetFileName($ConfigurationPath) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
+    $tempPath = Join-Path $directory ('.' + [System.IO.Path]::GetFileName($ConfigurationPath) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
 
-    [IO.File]::WriteAllLines($tempPath, $lines.ToArray(), (New-Object Text.UTF8Encoding($false)))
-    [IO.File]::Copy($ConfigurationPath, $backupPath, $false)
-    [IO.File]::Replace($tempPath, $ConfigurationPath, $null, $true)
+    [System.IO.File]::WriteAllLines($tempPath, $lines.ToArray(), ([System.Text.UTF8Encoding]::new($false)))
+    [System.IO.File]::Copy($ConfigurationPath, $backupPath, $false)
+    [System.IO.File]::Replace($tempPath, $ConfigurationPath, $null, $true)
     $tempPath = $null
 
     Write-Host 'Telegram credentials were written to the server INI.' -ForegroundColor Green
@@ -186,10 +186,10 @@ finally {
     if ($null -ne $clearBytes) { [Array]::Clear($clearBytes, 0, $clearBytes.Length) }
     if ($null -ne $cipherBytes) { [Array]::Clear($cipherBytes, 0, $cipherBytes.Length) }
     if ($tokenPointer -ne [IntPtr]::Zero) {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
     }
     if ($null -ne $secureToken) { $secureToken.Dispose() }
-    if ($null -ne $tempPath -and [IO.File]::Exists($tempPath)) {
-        [IO.File]::Delete($tempPath)
+    if ($null -ne $tempPath -and [System.IO.File]::Exists($tempPath)) {
+        [System.IO.File]::Delete($tempPath)
     }
 }

@@ -24,5 +24,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../ServerStartupOrchestrator.Core/ServerStartupOrchestrator.Core.csproj" />
+    <Content Include="TELEGRAM-COMMANDS.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
